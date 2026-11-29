@@ -38,6 +38,13 @@ class PusReview(unittest.TestCase):
         self.assertFalse(U.lake_reset(rows[:2], 140.4)["reset"])
         self.assertIsNone(U.lake_reset(rows[:1], 140.4))
 
+    def test_lake_reset_sliding_window(self):
+        # 앞에 두 명(탱)이 먼저 빠지고 10초 넘게 지나 나머지가 한꺼번에 → 그 무리를 리셋으로
+        rows = [{"name": "가짜탱", "sec": 145.9}, {"name": "가짜탱둘", "sec": 148.3}, {"name": "가짜하나", "sec": 160.0},
+                {"name": "가짜둘", "sec": 162.6}, {"name": "가짜셋", "sec": 163.6}]
+        r = U.lake_reset(rows, 140.0)
+        self.assertEqual((r["sec"], r["n"], r["reset"]), (160.0, 3, True))
+
     def test_lake_line_marks_reset(self):
         rows = [{"name": "가짜하나", "sec": 152.0, "dur": 3.0, "died": 155.0, "lakeKill": True, "reset": True},
                 {"name": "가짜둘", "sec": 153.0, "dur": 2.0, "died": None, "lakeKill": False, "reset": True}]

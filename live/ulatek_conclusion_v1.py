@@ -1449,14 +1449,20 @@ def pus_review(raw: dict, deaths: list | None = None, tanks: set | None = None) 
 
 
 def lake_reset(rows: list[dict], after: float) -> dict | None:
-    """1.0.30 폭발 실패 뒤 몇 명이 10초 안에 한꺼번에 빠짐 = 리셋 (리트하려고 일부러 똥물에 빠짐)."""
-    xs = [r for r in rows or [] if float(r["sec"]) >= float(after)]
+    """1.0.30 폭발 실패 뒤 몇 명이 10초 안에 한꺼번에 빠짐 = 리셋 (리트하려고 일부러 똥물에 빠짐).
+    10초 창을 밀어 가며 3명 넘게 빠진 첫 창 (앞에 한두 명 먼저 빠져도 리셋을 놓치지 않게)."""
+    xs = sorted((r for r in rows or [] if float(r["sec"]) >= float(after)), key=lambda r: float(r["sec"]))
     if not xs:
         return None
-    t0 = float(xs[0]["sec"])
-    grp = [r for r in xs if float(r["sec"]) <= t0 + LAKE_RESET_SPAN]
-    names = list(dict.fromkeys(r["name"] for r in grp))
-    return {"sec": round(t0, 1), "n": len(names), "names": names, "reset": len(names) >= LAKE_RESET_MIN}
+    best = None
+    for k, r0 in enumerate(xs):
+        t0 = float(r0["sec"])
+        names = list(dict.fromkeys(r["name"] for r in xs[k:] if float(r["sec"]) <= t0 + LAKE_RESET_SPAN))
+        if len(names) >= LAKE_RESET_MIN:
+            return {"sec": round(t0, 1), "n": len(names), "names": names, "reset": True}
+        if best is None:
+            best = {"sec": round(t0, 1), "n": len(names), "names": names, "reset": False}
+    return best
 
 
 def pre_collapse_txt(deaths: list, at) -> str | None:
@@ -1791,6 +1797,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     tank_chain = None
     if result != "kill" and _col0 is not None and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain):
         _spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
+        _lake_dead = {(r["name"], r["died"]) for r in lake_rows if r.get("died") is not None}
         for d in deaths:
             try:
                 _sp = int(_spec.get(short(d.get("name"))) or 0)
@@ -1799,6 +1806,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             gap = float(_col0) - float(d.get("sec") or 0)
             if reset_at is not None and float(d.get("sec") or 0) >= reset_at - 0.5:
                 break   # 1.0.30 리셋 뒤 죽은 탱은 리셋
+            if (short(d.get("name")), round(float(d.get("sec") or 0), 1)) in _lake_dead:
+                continue   # 1.0.30 똥물에 빠진 채 죽은 탱은 탱 사망 아님
             if _sp in TANK_SPECS and TANK_DEATH_BEFORE[0] <= gap <= TANK_DEATH_BEFORE[1]:
                 srcs = {}
                 for h in list(d.get("recentDamage") or []) + [d.get("lastHit") or {}]:
