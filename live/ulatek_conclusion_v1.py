@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.6"   # 1.0.30 흉물 곪은 폭발 돔 밖 → 전멸 · 그 뒤 똥물 = 리셋
+VERSION = "ULATEK-CONCLUSION-V2.7"   # 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -198,6 +198,9 @@ LAKE_RESET_SPAN = 10.0
 # 1.0.23 탱 사망 → 붕괴
 #  · 붕괴 3~20초 앞에 탱이 죽었고 다른 뿌리(살무사 · 큰 알 · 송곳니 · 똥물)가 없으면 그게 뿌리
 #  · 신화 실측: 4:28~4:56 약화된 파멸비늘에 탱이 죽는 풀이 잦음 (한 방 85만 · 2마리 동시면 2초에 170만)
+LAKE_RESET_TIGHT = 6.0           # 리셋 무리: 6초 안에 3명 넘게
+LAKE_RESET_DEAD_SHARE = 0.6      # 그 무리의 60% 넘게 빠진 채 사망
+RESET_ROOT_SEC = 30.0            # 리셋 전 이 안쪽의 실수 · 사망만 리셋 이유로 봄
 TANK_DEATH_BEFORE = (3.0, 20.0)
 TANK_NEXT_BY_SOURCE = (   # 탱이 맞은 것 중 앞에 있는 것으로 조언 (보스 근접은 탱이 원래 맞는 것이라 맨 뒤)
     ("약화된 파멸비늘", "doomscale_tank"),
@@ -1318,6 +1321,8 @@ def _trigger_txt(c: dict) -> str:
         return f"알 충돌 {'·'.join(c['names'][:3])} {mmss(c['triggerSec'])}"
     if c.get("trigger") == "drop":
         return f"알 든 {'·'.join(c['names'][:3])} 알 놓침 {mmss(c['triggerSec'])} (물·피격?)"
+    if c.get("trigger") in ("break", "drop") and c.get("lakeFall"):   # 1.0.30 알 든 채 똥물
+        return f"알 든 {'·'.join(c['lakeFall'][:3])} 똥물에 빠짐 {mmss(c['triggerSec'])} → 알 깨짐 (공대 전체 부패한 막)"
     if c.get("trigger") == "break":
         return f"알 든 {'·'.join(c['names'][:3])} 알 깨짐 {mmss(c['triggerSec'])} (공대 전체 부패한 막)"
     if c.get("trigger") == "ground":
@@ -1449,16 +1454,21 @@ def pus_review(raw: dict, deaths: list | None = None, tanks: set | None = None) 
 
 
 def lake_reset(rows: list[dict], after: float) -> dict | None:
-    """1.0.30 폭발 실패 뒤 몇 명이 10초 안에 한꺼번에 빠짐 = 리셋 (리트하려고 일부러 똥물에 빠짐).
-    10초 창을 밀어 가며 3명 넘게 빠진 첫 창 (앞에 한두 명 먼저 빠져도 리셋을 놓치지 않게)."""
+    """1.0.30 리셋 = 리트하려고 일부러 똥물에 빠짐.
+    6초 안에 3명 넘게 한꺼번에 빠지고(창을 밀어 가며 찾음), 그 무리(10초 안) 열에 여섯 넘게 빠진 채 죽음.
+    빠졌다 나와서 싸움을 이어 가면(알방에서 빠졌다 나온 경우) 리셋 아님."""
     xs = sorted((r for r in rows or [] if float(r["sec"]) >= float(after)), key=lambda r: float(r["sec"]))
     if not xs:
         return None
     best = None
     for k, r0 in enumerate(xs):
         t0 = float(r0["sec"])
-        names = list(dict.fromkeys(r["name"] for r in xs[k:] if float(r["sec"]) <= t0 + LAKE_RESET_SPAN))
-        if len(names) >= LAKE_RESET_MIN:
+        tight = {r["name"] for r in xs[k:] if float(r["sec"]) <= t0 + LAKE_RESET_TIGHT}
+        grp = [r for r in xs[k:] if float(r["sec"]) <= t0 + LAKE_RESET_SPAN]
+        names = list(dict.fromkeys(r["name"] for r in grp))
+        dead = {r["name"] for r in grp if r.get("died") is not None}
+        ok = len(tight) >= LAKE_RESET_MIN and len(dead) >= LAKE_RESET_DEAD_SHARE * len(names)
+        if ok:
             return {"sec": round(t0, 1), "n": len(names), "names": names, "reset": True}
         if best is None:
             best = {"sec": round(t0, 1), "n": len(names), "names": names, "reset": False}
@@ -1672,6 +1682,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
 
     # V2.0 알 운반 → 살무사: 붕괴 25초 안쪽에서 살무사가 먼저 나왔으면 그게 뿌리
     vr = viper_review(raw) if (raw.get("available") and mythic) else None
+    _lake_pre = lake_review(raw, deaths, duration) if raw.get("available") else []   # 1.0.30 살무사 · 리셋 판정에 같이 씀
     for _c in (vr or {}).get("clusters") or []:   # 1.0.24 알 깨짐 = 알 든 사람이 죽어서인지
         if _c.get("trigger") in ("break", "drop") and _c.get("triggerSec") is not None:
             _dh = [{"name": short(d.get("name")), "sec": float(d.get("sec") or 0),
@@ -1680,12 +1691,45 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                    and abs(float(d.get("sec") or 0) - float(_c["triggerSec"])) <= 0.5]
             if _dh:
                 _c["diedHolding"] = _dh
+            _lf = [r["name"] for r in _lake_pre if r["name"] in _c["names"] and abs(float(r["sec"]) - float(_c["triggerSec"])) <= 1.0]
+            if _lf and not _dh:
+                _c["lakeFall"] = list(dict.fromkeys(_lf))   # 1.0.30 알 든 채 똥물에 빠져 알이 깨짐
     vchain = None
-    if vr and result != "kill" and _col0 is not None:
-        inwin = [c for c in vr["clusters"]
-                 if float(_col0) - VIPER_BEFORE_COLLAPSE_SEC <= c["sec"] <= float(_col0) + 1.0]
+    # 1.0.30 붕괴 기록이 없으면 몰살 시작(없으면 전멸 시각) · 리셋(한꺼번에 똥물)이 먼저면 리셋 시작이 기준
+    _v_at = float(_col0) if _col0 is not None else None
+    if _v_at is None and mythic and result != "kill":
+        # 붕괴 기록이 없으면 6초 안 3명 넘게 죽기 시작한 때 (없으면 전멸 시각) · 몰살이 먼저 시작된 뒤의 알 깨짐은 결과
+        _ds = [float(d.get("sec") or 0) for d in deaths]
+        _v_at = next((t for i, t in enumerate(_ds) if i + 2 < len(_ds) and _ds[i + 2] - t <= 6.0), float(duration))
+    _v_col = _v_at
+    _v_reset = None
+    if _v_at is not None and _lake_pre:
+        _rw0 = min(_v_at, float(duration)) - FIRST_MISTAKE_WINDOW_SEC   # 리셋은 붕괴(없으면 몰살 시작) 20초 전 ~ 전멸
+        _rsv = lake_reset([r for r in _lake_pre if _rw0 <= float(r["sec"]) <= float(duration) + 3.0], 0.0)
+        if _rsv and _rsv["reset"]:
+            _v_at = min(_v_at, float(_rsv["sec"]))
+            _v_reset = _rsv
+    if vr and result != "kill" and _v_at is not None:
+        _cl = list(vr["clusters"])
+        _vu = max(_v_at, _v_col) + 1.0   # 위쪽은 붕괴(또는 리셋 중 늦은 쪽) · 아래쪽은 이른 쪽 25초 전
+        inwin = [c for c in _cl if _v_at - VIPER_BEFORE_COLLAPSE_SEC <= c["sec"] <= _vu
+                 and float(c["triggerSec"] if c.get("triggerSec") is not None else c["sec"]) <= _v_col + 1.0]
         if inwin:
-            vchain = inwin[0]   # 붕괴 25초 안쪽 첫 살무사가 뿌리
+            # 살무사가 25초 안쪽 간격으로 이어 나왔으면 그 줄의 맨 앞이 뿌리
+            k = _cl.index(inwin[0])
+            while k > 0 and float(_cl[k]["sec"]) - float(_cl[k - 1]["sec"]) <= VIPER_BEFORE_COLLAPSE_SEC:
+                k -= 1
+            vchain = _cl[k]
+    # 1.0.30 붕괴가 고통스러운 절규면 절규 놓침이 뿌리
+    _cry_root = None
+    if vchain and raw.get("available") and _col0 is not None and result != "kill":
+        _cr0 = cry_review(raw, {r.get("guid"): short(r.get("name")) for r in ((facts or {}).get("roster") or [])})
+        _miss = [m for m in (_cr0.get("misses") or []) if float(_col0) - 5.0 <= float(m["sec"]) <= float(_col0) + 1.0]
+        _cs = ((raid or {}).get("collapse") or {}).get("spells") or {}
+        if _miss and _cs and max(_cs.items(), key=lambda kv: kv[1])[0] == "고통스러운 절규":
+            _cry_root = {"sec": float(_miss[0]["sec"]), "n": len(_miss), "nth": [m.get("nth") for m in _miss],
+                         "viper": vchain}
+            vchain = None
     # V5.4.11 안 든 큰 알 → 4:24 게걸스러운 파멸비늘 → 공포의 포효 N명 → 붕괴 (11/19 7트)
     roar_chain = None
     if raw.get("available") and mythic and result != "kill" and _col0 is not None:
@@ -1702,7 +1746,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             if vchain and float(vchain.get("triggerSec") or vchain["sec"]) < root_sec:
                 roar_chain = None   # 살무사가 먼저면 그쪽이 뿌리
     # 1.0.22 똥물에 빠짐 (죽음의 맹독): 빠진 사람 중 2명 넘게 죽었고 붕괴 20초 안쪽이면 뿌리 (11/23 4트 · 11트)
-    lake_rows = lake_review(raw, deaths, duration) if raw.get("available") else []
+    lake_rows = _lake_pre   # 1.0.30 위에서 한 번 읽은 것 (리셋 표시를 같이 씀)
     lake_chain = None
     _lk_at = _col0 if _col0 is not None else duration   # 붕괴 기록이 없으면 전멸 시각 기준 (11/23 10트)
     if lake_rows and result != "kill" and _lk_at is not None and not roar_chain and not vchain:
@@ -1752,7 +1796,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 break
         _cs = ((raid or {}).get("collapse") or {}).get("spells") or {}
         _vein_top = bool(_cs) and max(_cs.items(), key=lambda kv: kv[1])[0] == "역병의 핏줄"
-        if fang_chain and vchain and not _vein_top and float(vchain.get("triggerSec") if vchain.get("triggerSec") is not None else vchain["sec"]) < fang_chain["sec"]:
+        if fang_chain and vchain and not _vein_top and _col0 is not None and float(vchain.get("triggerSec") if vchain.get("triggerSec") is not None else vchain["sec"]) < fang_chain["sec"]:
             fang_chain = None   # 살무사가 먼저면 그쪽이 뿌리 (붕괴가 역병의 핏줄이면 송곳니 쪽)
         if fang_chain:
             vchain, lake_chain = None, None
@@ -1760,7 +1804,10 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     pus_rows = pus_review(raw, deaths, {short(r.get("name")) for r in ((facts or {}).get("roster") or [])
                                         if int(r.get("specID") or 0) in TANK_SPECS}) if raw.get("available") else []
     pus_chain = None
-    if pus_rows and mythic and result != "kill" and not (roar_chain or vchain or fang_chain):
+    # 폭발이 알 든 사람을 죽여 알이 깨졌으면 폭발이 뿌리
+    _vt = float(vchain["triggerSec"] if vchain and vchain.get("triggerSec") is not None else vchain["sec"]) if vchain else None
+    _pus_first = vchain is not None and any(c["fail"] and _vt - 3.0 <= c["sec"] <= _vt + 0.5 for c in pus_rows)
+    if pus_rows and mythic and result != "kill" and not (roar_chain or (vchain and not _pus_first) or fang_chain or _cry_root):
         _h1_end = float(h1["endSec"]) if h1 and h1.get("endSec") is not None else None
         _vip_t = None
         if lake_chain and lake_chain.get("vip") and (lake_chain.get("vshare") or 0) >= VIPER_DPS_SHARE_ROOT:
@@ -1778,11 +1825,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             to_col = bool(_lk_at is not None and t - 1.0 <= float(_lk_at) <= t + PUS_TO_COLLAPSE_SEC)
             to_lake = bool(lake_chain and t <= float(lake_chain["sec"]) <= t + PUS_TO_LAKE_SEC)
             if to_h1 or to_col or to_lake:
-                _lw = [r for r in lake_rows if float(_lk_at) - FIRST_MISTAKE_WINDOW_SEC <= float(r["sec"]) <= float(_lk_at) + 3.0] \
-                    if _lk_at is not None else []
-                pus_chain = dict(c, h1=h1_hp if to_h1 else None, lake=lake_reset(_lw, t))   # 리셋은 전멸 20초 안쪽만
+                pus_chain = dict(c, h1=h1_hp if to_h1 else None, lake=lake_reset(lake_rows, t))   # 폭발 뒤 리셋
                 break
         if pus_chain:
+            if vchain:
+                pus_chain["viper"] = vchain
+                vchain = None
             lake_chain = None
             for r in lake_rows:
                 if pus_chain["lake"] and pus_chain["lake"]["reset"] and r["name"] in pus_chain["lake"]["names"] \
@@ -1795,7 +1843,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         lake_chain = None
     # 1.0.23 탱 사망 → 붕괴 (다른 뿌리가 없을 때)
     tank_chain = None
-    if result != "kill" and _col0 is not None and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain):
+    if result != "kill" and _col0 is not None and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain or _cry_root):
         _spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
         _lake_dead = {(r["name"], r["died"]) for r in lake_rows if r.get("died") is not None}
         for d in deaths:
@@ -1818,7 +1866,11 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 tank_chain = {"sec": float(d["sec"]), "name": short(d.get("name")), "tops": tops, "next": nk,
                               "dmg8": float(d.get("damage8s") or 0)}
                 break
-    if tank_chain:
+    if _cry_root:
+        first = (f"{stage_at(_cry_root['sec'], hearts, p3)} {mmss(_cry_root['sec'])} 고통스러운 절규 {_cry_root['n']}번 못 끊음"
+                 + (" (" + "·".join(f"{x}짤" for x in _cry_root["nth"] if x) + ")" if any(_cry_root["nth"]) else "") + " [확정]")
+        first_kind = "anguished_cry"
+    elif tank_chain:
         _src = " · ".join(f"{n} {v / 10000:.0f}만" for n, v in tank_chain["tops"])
         first = (f"{stage_at(tank_chain['sec'], hearts, p3)} {mmss(tank_chain['sec'])} 탱 사망 · {tank_chain['name']}"
                  + (f" ({_src})" if _src else "") + " [추정]")
@@ -1895,6 +1947,13 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     failures = obs.get("verifiedFailures") or []
     if result == "kill":
         cause = {"group": "킬", "code": "KILL", "label": "킬", "confidence": "verified", "next": "-"}
+    elif _cry_root:
+        top, n = max(spells.items(), key=lambda kv: kv[1])
+        _v = _cry_root["viper"]
+        cause = {"group": "절규 못 끊음", "code": "CRY_MISS", "confidence": "verified",
+                 "label": (f"고통스러운 절규 {_cry_root['n']}번 못 끊음 {mmss(_cry_root['sec'])} → 붕괴 {top} {n}명 ({mmss(col_start)})"
+                           + (f" · 그 전에 살무사 {mmss(_v['sec'])}" if _v else "")),
+                 "next": NEXT["anguished_cry"]}
     elif tank_chain:
         top_txt = ""
         if spells:
@@ -1935,10 +1994,20 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if spells:
             top, n = max(spells.items(), key=lambda kv: kv[1])
             top_txt = f" {_spell_txt(top, deaths, col_start)} {n}명"
-        rage_mid = [t for t in (raw.get("rage") or []) if vchain["sec"] <= t <= float(col_start) + 1.0]
+        _vend = float(col_start) if col_start is not None else float(duration)   # 붕괴 기록 없으면 전멸 시각
+        if _v_reset:   # 리셋은 살무사 원인 뒤에 시작한 무리로 (먼저 알 든 채 빠진 사람은 원인 쪽)
+            _vt0 = float(vchain["triggerSec"] if vchain.get("triggerSec") is not None else vchain["sec"])
+            _v_reset = lake_reset([r for r in lake_rows if float(r["sec"]) >= float(_v_reset["sec"]) - 0.1], _vt0 + 0.5) or _v_reset
+            if not _v_reset.get("reset"):
+                _v_reset = None
+        rage_mid = [t for t in (raw.get("rage") or []) if vchain["sec"] <= t <= _vend + 1.0]
         cause = {"group": EGG_VIPER_KIND, "code": "EGG_VIPER",
                  "confidence": "verified" if vchain.get("trigger") in ("wave", "burst", "break") or vchain.get("diedHolding") else "likely",
-                 "label": (f"{_trigger_txt(vchain)} → 살무사 {vchain['count']}마리 {mmss(vchain['sec'])} → 붕괴{top_txt} ({mmss(col_start)})"
+                 "label": (f"{_trigger_txt(vchain)} → 살무사 {vchain['count']}마리 {mmss(vchain['sec'])}"
+                           + (f" → 1심장 {h1_hp:.1f}% 미달" if h1_short and h1 and float(h1.get("startSec") or 0) > float(vchain["sec"]) else "")
+                           + ((f" → {mmss(_v_reset['sec'])} 똥물 {_v_reset['n']}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸")
+                              if _v_reset else f" → 붕괴{top_txt} ({mmss(col_start)})" if col_start is not None
+                              else f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸")
                            + (f" · 그 사이 막을 수 없는 분노 {len(rage_mid)}회" if rage_mid else "")),
                  "next": (NEXT["egg_ground"] if vchain.get("trigger") == "ground"
                           else NEXT["egg_died"] if vchain.get("diedHolding") else NEXT["egg_viper"])}
@@ -1955,6 +2024,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                  "confidence": "verified" if len(pus_chain["killed"]) >= PUS_FAIL_DEAD else "likely",
                  "label": (f"{mmss(pus_chain['sec'])} 흉물 곪은 폭발 돔 밖 {len(pus_chain['hits'])}명"
                            + (f" · 폭발로 사망 {len(pus_chain['killed'])}명" if pus_chain["killed"] else "")
+                           + (f" → 알 깨짐 · 살무사 {mmss(pus_chain['viper']['sec'])}" if pus_chain.get("viper") else "")
                            + (f" → 1심장 {pus_chain['h1']:.1f}% 미달" if pus_chain.get("h1") is not None else "")
                            + (lk_txt if lk_txt else (f" → 붕괴{top_txt} ({mmss(col_start)})" if col_start is not None else ""))
                            + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"),
@@ -2078,19 +2148,36 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         def _sp_of(d):
             lh = d.get("lastHit") or {}
             return lh.get("canonicalMechanic") or lh.get("spellName") or "?"
-        cause = {"group": "리셋 (똥물)", "code": "LAKE_RESET", "confidence": "likely",
-                 "label": (f"{mmss(reset_at)} 똥물 {reset_n}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"
+        # 1.0.30 리셋 전에 한두 명이 따로 빠져 죽었으면 그게 뿌리
+        _fall = [r for r in _lake_pre if float(r["sec"]) < reset_at - 0.5 and not r.get("reset")
+                 and reset_at - float(r["sec"]) <= RESET_ROOT_SEC]
+        _fall_dead = [r for r in _fall if r.get("died") is not None and float(r["died"]) < reset_at]
+        _fall_txt = ""
+        if _fall_dead:
+            _fn = list(dict.fromkeys(r["name"] for r in _fall))
+            _fall_txt = (f"{mmss(_fall[0]['sec'])} 똥물에 빠짐 " + "·".join(_fn[:3])
+                         + f" (빠진 채 사망 {len({r['name'] for r in _fall_dead})}명) → ")
+        cause = {"group": "똥물에 빠짐 → 리셋" if _fall_txt else "리셋", "code": "LAKE_FALL_RESET" if _fall_txt else "LAKE_RESET",
+                 "confidence": "likely",
+                 "label": (_fall_txt + f"{mmss(reset_at)} 똥물 {reset_n}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"
                            + (f" · 리셋 전 사망 {len(pre)}명 (첫 {short(pre[0].get('name'))} {mmss(pre[0].get('sec'))} {_sp_of(pre[0])})" if pre else ""))}
         near = [d for d in pre if float(d.get("sec") or 0) >= reset_at - PRE_COLLAPSE_SEC * 2]
         cause["next"] = (("리셋 전 사망: " + " · ".join(f"{mmss(d.get('sec'))} {short(d.get('name'))}({_sp_of(d)})" for d in near[:5])
                           + (" …" if len(near) > 5 else "") + " → 맨 앞 기술부터 막기") if near
                          else "리셋 전에 확정 실패 없음 · 리셋 콜 이유를 공대에서 확인")
         _fs = fm.get("sec") if fm.get("sec") is not None else (dwin["wave"][0][1] if dwin["wave"] else None)
-        if _fs is None or float(_fs) >= reset_at - 0.5 or str(first).startswith("붕괴("):
+        if _fall_txt:
+            first = (f"{stage_at(_fall[0]['sec'], hearts, p3)} {mmss(_fall[0]['sec'])} 똥물에 빠짐 "
+                     + "·".join(list(dict.fromkeys(r["name"] for r in _fall))[:3]) + f" (빠진 채 사망 {len({r['name'] for r in _fall_dead})}명) [확정]")
+            first_kind = "venom_lake"
+            cause["next"] = NEXT["venom_lake"]
+        elif (_fs is None or float(_fs) >= reset_at - 0.5 or reset_at - float(_fs) > RESET_ROOT_SEC or str(first).startswith("붕괴(")
+              or (fm.get("kind") == "unchecked_rage" and RAGE_ROUTINE[0] <= float(fm.get("sec") or 0) <= RAGE_ROUTINE[1])):
+            # 1.0.30 리셋보다 30초 넘게 앞선 사망은 리셋 이유로 보지 않음
             first = (f"리셋({mmss(reset_at)}) 전 확정 실패 없음"
                      + (f" · 리셋 전 첫 사망 {short(pre[0].get('name'))} {mmss(pre[0].get('sec'))} ({_sp_of(pre[0])}) [추정]" if pre else ""))
             first_kind = None
-    if col_start is not None and cause.get("code") != "LAKE_RESET":
+    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET"):
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
             cause["label"] += f" · 붕괴 전 사망 {len(before)}명 (첫 {short(before[0].get('name'))} {mmss(before[0].get('sec'))})"
@@ -2129,7 +2216,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         bits.append(f"{len(hearts)}심장 도달")
     dps = " · ".join(bits)
     # 확정 실패로 원인을 잡았어도 딜 미달이면 다음 풀에 한 줄 더
-    if h1_short and cause.get("code") not in ("HEART1_DPS", "HEART1_LAKE", "KILL", "PUS_DOME", "LAKE_RESET"):
+    if h1_short and cause.get("code") not in ("HEART1_DPS", "HEART1_LAKE", "KILL", "PUS_DOME", "LAKE_RESET", "LAKE_FALL_RESET", "CRY_MISS"):
         cause["next"] += " / " + NEXT["heart1_dps"]
 
     extra = []

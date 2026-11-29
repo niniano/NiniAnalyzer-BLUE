@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.0.30"' in gui
+assert 'PUBLIC_APP_VERSION = "1.0.31"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.0.30"' in iss
+assert '#define AppVersion "1.0.31"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -421,9 +421,17 @@ assert (ROOT/'qa/test_public_1_0_29_lake_kill.py').is_file() and (ROOT/'README_1
 print('1.0.29 GATE PASS — lake kill')
 # 1.0.30: 울라텍 흉물 곪은 폭발 돔 밖 · 한꺼번에 똥물 = 리셋
 _u30 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.6"' in _u30 and 'PUS_BLAST = 1310763' in _u30 and 'def pus_review(' in _u30 and 'def lake_reset(' in _u30, '1.0.30: pus dome'
-assert '"code": "PUS_DOME"' in _u30 and '"code": "LAKE_RESET"' in _u30, '1.0.30: codes'
-assert 'VERSION = "1.0.30-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.30: day summary'
+assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u30 and 'PUS_BLAST = 1310763' in _u30 and 'def pus_review(' in _u30 and 'def lake_reset(' in _u30, '1.0.30: pus dome'
+assert '"code": "PUS_DOME"' in _u30 and '"LAKE_RESET"' in _u30 and '"LAKE_FALL_RESET"' in _u30 and '"code": "CRY_MISS"' in _u30, '1.0.30: codes'
+assert '-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.30: day summary'
 assert '("1.0.30", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_30_pus_dome.py').is_file() and (ROOT/'README_1_0_30.md').is_file()
 print('1.0.30 GATE PASS — pus dome + lake reset')
+# 1.0.31: 울라텍 살무사 기준 · 절규 놓침 · 리셋 전 원인
+_u31 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
+assert 'VERSION = "ULATEK-CONCLUSION-V2.7"' in _u31 and 'LAKE_RESET_TIGHT = 6.0' in _u31 and 'RESET_ROOT_SEC = 30.0' in _u31, '1.0.31: reset roots'
+assert '"code": "CRY_MISS"' in _u31 and '"LAKE_FALL_RESET"' in _u31 and 'c.get("lakeFall")' in _u31, '1.0.31: codes'
+assert 'VERSION = "1.0.31-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.31: day summary'
+assert '("1.0.31", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
+assert (ROOT/'qa/test_public_1_0_31_reset_roots.py').is_file() and (ROOT/'README_1_0_31.md').is_file()
+print('1.0.31 GATE PASS — ulatek reset roots')
