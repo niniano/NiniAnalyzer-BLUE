@@ -189,6 +189,7 @@ PUS_BLAST = 1310763              # 곪은 폭발
 PUS_HIT_SEC = 1.5                # 시전 성공 1.5초 안 첫 피해 = 그 폭발에 맞음
 PUS_KILL_SEC = 10.0              # 시전 10초 안에 마지막 피해가 곪은 폭발이면 폭발로 사망
 PUS_FAIL_HITS = 5                # 탱 빼고 5명 넘게 맞으면 돔 실패
+#  · 밖에 있으면 한 방 약 103만 = 딜러 최대 생명력 100~112% (생존기·보호막 있으면 버팀) · 돔 안은 이 폭발 피해 0
 PUS_FAIL_DEAD = 2                # 또는 폭발로 2명 넘게 사망
 PUS_TO_COLLAPSE_SEC = 25.0       # 폭발 25초 안에 붕괴 · 전멸이면 뿌리
 PUS_TO_LAKE_SEC = 40.0           # 폭발 40초 안에 똥물 몰살이면 그 똥물은 결과(리셋)
@@ -223,7 +224,7 @@ NEXT = {
     "doomscale_tank": "탱: 약화된 파멸비늘 2마리는 탱 둘이 하나씩 (한 방 85만 · 혼자 둘이면 2초에 170만) · 잡는 동안 방어 버프·생존기 끊기지 않게 · 탱이 죽으면 파멸비늘이 딜·힐을 한 방에 죽이니 바로 도발.",
     "brood_tank": "탱: 독성 배양 독 줄기는 몸으로 막되 독성 화상 중첩 보고 교대 · 흉물 곪은 폭발 때 생존기 · 힐러는 막는 탱 집중.",
     "tank_death": "탱 생존기 순서와 교대 시점 확인 · 탱이 죽으면 다른 탱이 바로 도발.",
-    "pus_dome": "1심장 직전 2:20 흉물 「곪은 폭발」 전에 전원 흉물 곁 10미터 안(돔)으로 복귀 · 폭발은 10미터 밖만 치고 도트까지 남음 · 돌아올 길 미리 비우기.",
+    "pus_dome": "1심장 직전 2:20 흉물 「곪은 폭발」 전에 전원 흉물 곁 10미터 안(돔)으로 복귀 · 밖에 있으면 한 방에 최대 생명력만큼(약 100만) 맞아 거의 즉사 · 돌아올 길 미리 비우기.",
     "venom_lake": "알방으로 갈 때 단상 끝에서 뛰어내리지 말고 정해진 길로 건너기 · 똥물(죽음의 맹독)에 빠지면 바로 나오기 (1초에 생명력 약 11% · 잠깐은 버티지만 오래 있거나 피 낮으면 쓰러짐).",
     "egg_died": "알 든 사람이 죽으면 그 자리에서 알이 깨져 공대 전체 부패한 막 + 살무사 · 알 운반자 힐·생존기 우선.",
     "egg_viper": "알 든 사람은 파도 피하기가 최우선 (꼬리 파도 방향 미리 · 이동기 아끼기) · 알끼리 3미터 · 살무사 주시 대상은 공대에서 떨어지고 나머지는 착지 자리 피하기 (석화의 독침 스턴).",
@@ -1759,15 +1760,21 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if lake_chain and lake_chain.get("vip") and (lake_chain.get("vshare") or 0) >= VIPER_DPS_SHARE_ROOT:
             _c0 = lake_chain["vip"]["first"]
             _vip_t = float(_c0["triggerSec"] if _c0.get("triggerSec") is not None else _c0["sec"])
+        # 리셋(한꺼번에 똥물)이 시작된 뒤의 폭발은 리셋하는 사람이 맞은 것
+        _rs0 = lake_reset([r for r in lake_rows if float(_lk_at) - FIRST_MISTAKE_WINDOW_SEC <= float(r["sec"]) <= float(_lk_at) + 3.0], 0.0) \
+            if _lk_at is not None else None
+        _rs0_t = float(_rs0["sec"]) if _rs0 and _rs0["reset"] else None
         for c in pus_rows:
-            if not c["fail"] or (_vip_t is not None and _vip_t < c["sec"]):
+            if not c["fail"] or (_vip_t is not None and _vip_t < c["sec"]) or (_rs0_t is not None and c["sec"] >= _rs0_t):
                 continue
             t = float(c["sec"])
             to_h1 = bool(h1_short and _h1_end is not None and t <= _h1_end)
             to_col = bool(_lk_at is not None and t - 1.0 <= float(_lk_at) <= t + PUS_TO_COLLAPSE_SEC)
             to_lake = bool(lake_chain and t <= float(lake_chain["sec"]) <= t + PUS_TO_LAKE_SEC)
             if to_h1 or to_col or to_lake:
-                pus_chain = dict(c, h1=h1_hp if to_h1 else None, lake=lake_reset(lake_rows, t))
+                _lw = [r for r in lake_rows if float(_lk_at) - FIRST_MISTAKE_WINDOW_SEC <= float(r["sec"]) <= float(_lk_at) + 3.0] \
+                    if _lk_at is not None else []
+                pus_chain = dict(c, h1=h1_hp if to_h1 else None, lake=lake_reset(_lw, t))   # 리셋은 전멸 20초 안쪽만
                 break
         if pus_chain:
             lake_chain = None
