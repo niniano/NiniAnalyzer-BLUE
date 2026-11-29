@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.5"   # 1.0.29 똥물 사망 = 마지막 피해가 죽음의 맹독
+VERSION = "ULATEK-CONCLUSION-V2.6"   # 1.0.30 흉물 곪은 폭발 돔 밖 → 전멸 · 그 뒤 똥물 = 리셋
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -179,6 +179,21 @@ POTION_H2_SEC, POTION_H2_LATE_SEC = 286, 290      # 4:46 (+4초 여유)
 POTION_H3_REF_SEC = 584                           # 9:44 막심장
 POTION_CD_SEC = 300
 TANK_SPECS = {66, 73, 104, 250, 268, 581}
+# 1.0.30 역병비늘 흉물 「곪은 폭발」 1310763 (1심장 전 흉물 돔 안으로 안 돌아와서 전멸 → 리트하려고 똥물에 빠진 풀)
+#  · 흉물이 0:38 · 1:10 · 1:48 · 2:20(1심장 직전)에 시전 → 10미터 밖 사람을 침 (탱은 늘 맞음) · 맞으면 도트
+#  · 신화 실측으로 다시 판정: 이 규칙으로 바뀐 풀은 일부뿐 (살무사 · 큰 알 · 송곳니 판정은 그대로)
+#  · 이 폭발이 1심장 미달 · 붕괴 · 똥물보다 먼저면 뿌리 (살무사 · 큰 알 · 송곳니가 먼저면 그쪽)
+#  · 그 뒤 몇 명이 한꺼번에 똥물에 빠진 건 실수가 아니라 리셋(일부러 빠짐)으로 적음
+ABOM_NPC = "-263942-"            # 역병비늘 흉물
+PUS_BLAST = 1310763              # 곪은 폭발
+PUS_HIT_SEC = 1.5                # 시전 성공 1.5초 안 첫 피해 = 그 폭발에 맞음
+PUS_KILL_SEC = 10.0              # 시전 10초 안에 마지막 피해가 곪은 폭발이면 폭발로 사망
+PUS_FAIL_HITS = 5                # 탱 빼고 5명 넘게 맞으면 돔 실패
+PUS_FAIL_DEAD = 2                # 또는 폭발로 2명 넘게 사망
+PUS_TO_COLLAPSE_SEC = 25.0       # 폭발 25초 안에 붕괴 · 전멸이면 뿌리
+PUS_TO_LAKE_SEC = 40.0           # 폭발 40초 안에 똥물 몰살이면 그 똥물은 결과(리셋)
+LAKE_RESET_MIN = 3               # 폭발 뒤 10초 안에 3명 넘게 빠지면 「리셋」
+LAKE_RESET_SPAN = 10.0
 # 1.0.23 탱 사망 → 붕괴
 #  · 붕괴 3~20초 앞에 탱이 죽었고 다른 뿌리(살무사 · 큰 알 · 송곳니 · 똥물)가 없으면 그게 뿌리
 #  · 신화 실측: 4:28~4:56 약화된 파멸비늘에 탱이 죽는 풀이 잦음 (한 방 85만 · 2마리 동시면 2초에 170만)
@@ -208,6 +223,7 @@ NEXT = {
     "doomscale_tank": "탱: 약화된 파멸비늘 2마리는 탱 둘이 하나씩 (한 방 85만 · 혼자 둘이면 2초에 170만) · 잡는 동안 방어 버프·생존기 끊기지 않게 · 탱이 죽으면 파멸비늘이 딜·힐을 한 방에 죽이니 바로 도발.",
     "brood_tank": "탱: 독성 배양 독 줄기는 몸으로 막되 독성 화상 중첩 보고 교대 · 흉물 곪은 폭발 때 생존기 · 힐러는 막는 탱 집중.",
     "tank_death": "탱 생존기 순서와 교대 시점 확인 · 탱이 죽으면 다른 탱이 바로 도발.",
+    "pus_dome": "1심장 직전 2:20 흉물 「곪은 폭발」 전에 전원 흉물 곁 10미터 안(돔)으로 복귀 · 폭발은 10미터 밖만 치고 도트까지 남음 · 돌아올 길 미리 비우기.",
     "venom_lake": "알방으로 갈 때 단상 끝에서 뛰어내리지 말고 정해진 길로 건너기 · 똥물(죽음의 맹독)에 빠지면 바로 나오기 (1초에 생명력 약 11% · 잠깐은 버티지만 오래 있거나 피 낮으면 쓰러짐).",
     "egg_died": "알 든 사람이 죽으면 그 자리에서 알이 깨져 공대 전체 부패한 막 + 살무사 · 알 운반자 힐·생존기 우선.",
     "egg_viper": "알 든 사람은 파도 피하기가 최우선 (꼬리 파도 방향 미리 · 이동기 아끼기) · 알끼리 3미터 · 살무사 주시 대상은 공대에서 떨어지고 나머지는 착지 자리 피하기 (석화의 독침 스턴).",
@@ -310,7 +326,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
            "coilCasts": [], "coilSoak": [], "fang": [], "eggBurst": [], "potions": [],
            "shell": [], "yolk": [], "lake": [], "veinFresh": [], "veinTick": [], "dmgAll": {}, "dmgViper": {}, "waveHits": [], "viperSeen": {}, "viperSting": [], "viperStun": [], "rage": [],
            "bigEgg": [], "bigEggHatch": [], "roar": [], "membrane": [],
-           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}}
+           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}, "pus": []}
     p = Path(raw_path) if raw_path else None
     if p is None or not p.is_file():
         for name in ("raw.log.gz", "raw.log"):
@@ -346,6 +362,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
     roar_tok = f",{DEVOURING_ROAR},".encode()
     memb_tok = f",{EGG_MEMBRANE},".encode()
     brood_toks = (BROOD_EGG_NPC.encode(), SWARM_NPC.encode(), RAWLING_NPC.encode())
+    pus_tok = f",{PUS_BLAST},".encode()
     opener = gzip.open if str(p).endswith(".gz") else open
     last_hp = -1.0
     with opener(p, "rb") as fh:
@@ -368,9 +385,10 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                 or (roar_tok in raw and (b"SPELL_CAST_SUCCESS" in raw or b"SPELL_AURA_APPLIED" in raw)) \
                 or (memb_tok in raw and b"SPELL_AURA_APPLIED" in raw)
             is_brood = any(t in raw for t in brood_toks)
+            is_pus = pus_tok in raw and (b"SPELL_CAST_SUCCESS," in raw[:60] or b"SPELL_DAMAGE," in raw[:60] or b"SPELL_MISSED," in raw[:60])
             if b"_DAMAGE," in raw[:90] and (b",Player-" in raw[:120] or b",Pet-" in raw[:120]):
                 _dmg_bucket(raw, start, out)   # 1.0.22 공대가 무엇을 쳤나 (초 단위 합)
-            if not (is_boss or is_cry or is_pet or is_doom or is_weak or is_acid or is_vein or is_prey or is_plan or is_egg2 or is_brood):
+            if not (is_boss or is_cry or is_pet or is_doom or is_weak or is_acid or is_vein or is_prey or is_plan or is_egg2 or is_brood or is_pus):
                 continue
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             head, _, payload = line.partition("  ")
@@ -446,6 +464,15 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                         out["rage"].append(round(s, 3))
             if is_brood and len(f) > 6:
                 _brood_line(out["brood"], f, ev, s)
+            if is_pus and len(f) > 9 and f[9] == str(PUS_BLAST):
+                if ev == "SPELL_CAST_SUCCESS":
+                    if not out["pus"] or s - out["pus"][-1]["sec"] > 3.0:
+                        out["pus"].append({"sec": round(s, 3), "hits": []})
+                elif ev in ("SPELL_DAMAGE", "SPELL_MISSED") and f[5].startswith("Player-") and out["pus"] \
+                        and s - out["pus"][-1]["sec"] <= PUS_HIT_SEC:
+                    n = short(f[6])
+                    if n not in out["pus"][-1]["hits"]:
+                        out["pus"][-1]["hits"].append(n)
             if is_pet and len(f) > 13:
                 if ev == "SPELL_CAST_SUCCESS" and f[1].startswith("Pet-") and f[13].startswith("Player-"):
                     out["petOwner"].setdefault(f[1], f[13])
@@ -1396,7 +1423,39 @@ def lake_line(rows: list[dict]) -> str | None:
                         + (" · 똥물로 사망)" if r.get("lakeKill") else " · 사망)" if r.get("died") is not None else ")") for r in rows[:6])
             + (" …" if len(rows) > 6 else "")
             + (f" → 똥물로 사망 {len(lk)}명" if lk else "")
-            + (f" · 빠진 채 다른 피해로 사망 {len(other)}명" if other else ""))
+            + (f" · 빠진 채 다른 피해로 사망 {len(other)}명" if other else "")
+            + (f" · 그중 리셋(일부러 빠짐) {len({r['name'] for r in rows if r.get('reset')})}명" if any(r.get("reset") for r in rows) else ""))
+
+
+def pus_review(raw: dict, deaths: list | None = None, tanks: set | None = None) -> list[dict]:
+    """1.0.30 흉물 곪은 폭발: 시전마다 [{sec, hits(탱 뺀 이름), tanks, killed, fail}]."""
+    tanks = tanks or set()
+    out = []
+    for c in (raw or {}).get("pus") or []:
+        t = float(c["sec"])
+        hits = [n for n in c.get("hits") or [] if n not in tanks]
+        killed = []
+        for d in deaths or []:
+            ds = float(d.get("sec") or 0)
+            lh = d.get("lastHit") or {}
+            if t <= ds <= t + PUS_KILL_SEC and (int(lh.get("spellID") or 0) == PUS_BLAST or str(lh.get("spellName") or "") == "곪은 폭발"):
+                n = short(d.get("name"))
+                if n not in killed:
+                    killed.append(n)
+        out.append({"sec": round(t, 1), "hits": hits, "tanks": len(c.get("hits") or []) - len(hits), "killed": killed,
+                    "fail": len(hits) >= PUS_FAIL_HITS or len(killed) >= PUS_FAIL_DEAD})
+    return out
+
+
+def lake_reset(rows: list[dict], after: float) -> dict | None:
+    """1.0.30 폭발 실패 뒤 몇 명이 10초 안에 한꺼번에 빠짐 = 리셋 (리트하려고 일부러 똥물에 빠짐)."""
+    xs = [r for r in rows or [] if float(r["sec"]) >= float(after)]
+    if not xs:
+        return None
+    t0 = float(xs[0]["sec"])
+    grp = [r for r in xs if float(r["sec"]) <= t0 + LAKE_RESET_SPAN]
+    names = list(dict.fromkeys(r["name"] for r in grp))
+    return {"sec": round(t0, 1), "n": len(names), "names": names, "reset": len(names) >= LAKE_RESET_MIN}
 
 
 def pre_collapse_txt(deaths: list, at) -> str | None:
@@ -1649,6 +1708,13 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             lake_chain = {"sec": lk_in[0]["sec"], "n": len({r["name"] for r in lk_in}), "dead": len(lk_dead),
                           "lakeKill": sum(1 for r in lk_dead if r.get("lakeKill")),
                           "names": [r["name"] for r in lk_in]}
+            # 1.0.30 대부분 똥물은 전멸하려고 일부러 빠짐: 10초 안에 3명 넘게 한꺼번에 = 리셋 → 뿌리 아님
+            _rs = lake_reset(lk_in, lk_in[0]["sec"])
+            if _rs and _rs["reset"]:
+                lake_chain.update(reset=True, resetSec=_rs["sec"], resetN=_rs["n"])
+                for r in lk_in:
+                    if r["name"] in _rs["names"] and float(r["sec"]) <= float(_rs["sec"]) + LAKE_RESET_SPAN:
+                        r["reset"] = True
             # 1.0.22 똥물은 결과: 1심장 미달이면 그 앞(살무사가 딜을 먹었나)을 뿌리로
             if h1_short and h1:
                 h1a = float(h1.get("startSec") or 0)
@@ -1658,6 +1724,11 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 pre = [c for c in ((vr or {}).get("clusters") or []) if float(c["sec"]) <= h1b]
                 if pre:
                     lake_chain["vip"] = {"first": pre[0], "count": sum(int(c.get("count") or 0) for c in pre)}
+            # 1.0.30 1심장 도중에 리셋했으면 1심장 미달은 리셋의 결과
+            if lake_chain.get("reset") and lake_chain.get("h1") is not None and not (
+                    lake_chain.get("vip") and (lake_chain.get("vshare") or 0) >= VIPER_DPS_SHARE_ROOT) \
+                    and h1 and float(h1.get("endSec") or 0) > float(lake_chain["resetSec"]) + 1.0:
+                lake_chain["h1"] = None
     # 1.0.23 송곳니 줄 늦게 끊음 → 역병의 핏줄 중첩 틱 추가 → 붕괴
     fang_chain = None
     if raw.get("available") and mythic and result != "kill" and not roar_chain:
@@ -1678,9 +1749,40 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             fang_chain = None   # 살무사가 먼저면 그쪽이 뿌리 (붕괴가 역병의 핏줄이면 송곳니 쪽)
         if fang_chain:
             vchain, lake_chain = None, None
+    # 1.0.30 흉물 곪은 폭발 돔 밖 → 1심장 미달 · 붕괴 · 똥물 (살무사 · 큰 알 · 송곳니가 먼저면 그쪽)
+    pus_rows = pus_review(raw, deaths, {short(r.get("name")) for r in ((facts or {}).get("roster") or [])
+                                        if int(r.get("specID") or 0) in TANK_SPECS}) if raw.get("available") else []
+    pus_chain = None
+    if pus_rows and mythic and result != "kill" and not (roar_chain or vchain or fang_chain):
+        _h1_end = float(h1["endSec"]) if h1 and h1.get("endSec") is not None else None
+        _vip_t = None
+        if lake_chain and lake_chain.get("vip") and (lake_chain.get("vshare") or 0) >= VIPER_DPS_SHARE_ROOT:
+            _c0 = lake_chain["vip"]["first"]
+            _vip_t = float(_c0["triggerSec"] if _c0.get("triggerSec") is not None else _c0["sec"])
+        for c in pus_rows:
+            if not c["fail"] or (_vip_t is not None and _vip_t < c["sec"]):
+                continue
+            t = float(c["sec"])
+            to_h1 = bool(h1_short and _h1_end is not None and t <= _h1_end)
+            to_col = bool(_lk_at is not None and t - 1.0 <= float(_lk_at) <= t + PUS_TO_COLLAPSE_SEC)
+            to_lake = bool(lake_chain and t <= float(lake_chain["sec"]) <= t + PUS_TO_LAKE_SEC)
+            if to_h1 or to_col or to_lake:
+                pus_chain = dict(c, h1=h1_hp if to_h1 else None, lake=lake_reset(lake_rows, t))
+                break
+        if pus_chain:
+            lake_chain = None
+            for r in lake_rows:
+                if pus_chain["lake"] and pus_chain["lake"]["reset"] and r["name"] in pus_chain["lake"]["names"] \
+                        and float(pus_chain["lake"]["sec"]) <= float(r["sec"]) <= float(pus_chain["lake"]["sec"]) + LAKE_RESET_SPAN:
+                    r["reset"] = True
+    # 1.0.30 리셋 똥물은 뿌리가 아님: 1심장 미달(+ 살무사)이 없으면 다른 판정(탱 · 붕괴)으로
+    reset_at = reset_n = None
+    if lake_chain and lake_chain.get("reset") and lake_chain.get("h1") is None:
+        reset_at, reset_n = float(lake_chain["resetSec"]), int(lake_chain["resetN"])
+        lake_chain = None
     # 1.0.23 탱 사망 → 붕괴 (다른 뿌리가 없을 때)
     tank_chain = None
-    if result != "kill" and _col0 is not None and not (roar_chain or vchain or fang_chain or lake_chain):
+    if result != "kill" and _col0 is not None and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain):
         _spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
         for d in deaths:
             try:
@@ -1688,6 +1790,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             except (TypeError, ValueError):
                 _sp = 0
             gap = float(_col0) - float(d.get("sec") or 0)
+            if reset_at is not None and float(d.get("sec") or 0) >= reset_at - 0.5:
+                break   # 1.0.30 리셋 뒤 죽은 탱은 리셋
             if _sp in TANK_SPECS and TANK_DEATH_BEFORE[0] <= gap <= TANK_DEATH_BEFORE[1]:
                 srcs = {}
                 for h in list(d.get("recentDamage") or []) + [d.get("lastHit") or {}]:
@@ -1717,12 +1821,22 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         first = (f"{stage_at(t0, hearts, p3)} {mmss(t0)} {_trigger_txt(vchain)} → 살무사 {mmss(vchain['sec'])}"
                  + (" [확정]" if vchain.get("trigger") in ("wave", "burst", "break") or vchain.get("diedHolding") else " [추정]"))
         first_kind = EGG_VIPER_KIND
+    elif pus_chain:
+        _who = pus_chain["killed"] or pus_chain["hits"]
+        first = (f"{stage_at(pus_chain['sec'], hearts, p3)} {mmss(pus_chain['sec'])} 흉물 곪은 폭발 돔 밖 {len(pus_chain['hits'])}명"
+                 + (f" (폭발로 사망 {len(pus_chain['killed'])}명)" if pus_chain["killed"] else "")
+                 + (" · " + "·".join(_who[:3]) if _who else "") + " [확정]")
+        first_kind = "pus_dome"
     elif lake_chain and lake_chain.get("vip") and (lake_chain.get("vshare") or 0) >= VIPER_DPS_SHARE_ROOT:
         c0 = lake_chain["vip"]["first"]
         t0 = c0["triggerSec"] if c0.get("triggerSec") is not None else c0["sec"]
         first = (f"{stage_at(t0, hearts, p3)} {mmss(t0)} {_trigger_txt(c0)} → 살무사 {mmss(c0['sec'])}"
                  + (" [확정]" if c0.get("trigger") in ("wave", "burst", "break") or c0.get("diedHolding") else " [추정]"))
         first_kind = EGG_VIPER_KIND
+    elif lake_chain and lake_chain.get("reset"):
+        first = (f"1심장 {mmss(h1.get('endSec'))} 종료 보스 {lake_chain['h1']:.1f}% (공략 {HEART1_HP_LINE:.0f}%) 미달 [확정]"
+                 + f" ({mmss(lake_chain['resetSec'])} 똥물 {lake_chain['resetN']}명은 리셋)")
+        first_kind = "heart1_dps"
     elif lake_chain:
         first = (f"{stage_at(lake_chain['sec'], hearts, p3)} {mmss(lake_chain['sec'])} {LAKE_NAME} {lake_chain['n']}명 · "
                  + "·".join(lake_chain["names"][:3]) + " [확정]")
@@ -1812,6 +1926,23 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                            + (f" · 그 사이 막을 수 없는 분노 {len(rage_mid)}회" if rage_mid else "")),
                  "next": (NEXT["egg_ground"] if vchain.get("trigger") == "ground"
                           else NEXT["egg_died"] if vchain.get("diedHolding") else NEXT["egg_viper"])}
+    elif pus_chain:
+        top_txt = ""
+        if spells:
+            top, n = max(spells.items(), key=lambda kv: kv[1])
+            top_txt = f" {_spell_txt(top, deaths, col_start)} {n}명"
+        lk = pus_chain.get("lake")
+        lk_txt = ""
+        if lk and lk["reset"]:
+            lk_txt = f" → {mmss(lk['sec'])} 똥물 {lk['n']}명 (리셋)"
+        cause = {"group": "흉물 곪은 폭발 (돔 밖)", "code": "PUS_DOME",
+                 "confidence": "verified" if len(pus_chain["killed"]) >= PUS_FAIL_DEAD else "likely",
+                 "label": (f"{mmss(pus_chain['sec'])} 흉물 곪은 폭발 돔 밖 {len(pus_chain['hits'])}명"
+                           + (f" · 폭발로 사망 {len(pus_chain['killed'])}명" if pus_chain["killed"] else "")
+                           + (f" → 1심장 {pus_chain['h1']:.1f}% 미달" if pus_chain.get("h1") is not None else "")
+                           + (lk_txt if lk_txt else (f" → 붕괴{top_txt} ({mmss(col_start)})" if col_start is not None else ""))
+                           + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"),
+                 "next": NEXT["pus_dome"]}
     elif lake_chain:
         top_txt = ""
         if spells:
@@ -1822,6 +1953,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 + (f" (똥물이 마지막 피해 {_lkk}명)" if _lkk < lake_chain["dead"] else "")
                 + (f" → 붕괴{top_txt} ({mmss(col_start)})" if col_start is not None
                    else f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"))
+        if lake_chain.get("reset"):   # 1.0.30 리셋 똥물
+            tail = (f"{mmss(lake_chain['resetSec'])} 똥물 {lake_chain['resetN']}명 (리셋)"
+                    f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸")
         if lake_chain.get("h1") is not None:
             # 1.0.22: 똥물은 결과 · 1심장 미달(+ 살무사 딜)이 뿌리
             vs = lake_chain.get("vshare")
@@ -1830,10 +1964,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             head = ((f"{_trigger_txt(vip['first'])} → 살무사 {vip['count']}마리 → " if root_v else "")
                     + f"1심장 {lake_chain['h1']:.1f}% 미달"
                     + (f" (그동안 공대 딜의 {vs:.0f}%가 살무사)" if vs else ""))
-            cause = {"group": "살무사 → 1심장 미달 → 똥물" if root_v else "1심장 미달 → 똥물",
+            _rs = bool(lake_chain.get("reset"))
+            cause = {"group": ("살무사 → 1심장 미달" if root_v else "1심장 미달") + ("" if _rs else " → 똥물"),
                      "code": "VIPER_HEART1_LAKE" if root_v else "HEART1_LAKE", "confidence": "likely",
                      "label": f"{head} → {tail}",
-                     "next": (NEXT["egg_viper"] + f" 살무사를 치느라 1심장 딜이 모자랐고, 그 뒤 {mmss(lake_chain['sec'])} 똥물에서 몰살.") if root_v
+                     "next": (NEXT["egg_viper"] + (" 살무사를 치느라 1심장 딜이 모자랐음 (그 뒤 똥물은 리셋)." if _rs
+                                                   else f" 살무사를 치느라 1심장 딜이 모자랐고, 그 뒤 {mmss(lake_chain['sec'])} 똥물에서 몰살.")) if root_v
                      else NEXT["heart1_dps"]}
         else:
             cause = {"group": LAKE_NAME, "code": "VENOM_LAKE", "confidence": "verified",
@@ -1920,7 +2056,25 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         cause = {"group": "원인 미확정", "code": "UNKNOWN", "confidence": "unknown",
                  "label": f"{len(hearts)}심장 · {mmss(duration)} 전멸 · 확정 실패 없음"}
         cause["next"] = pre_collapse_txt(deaths, col_start if col_start is not None else duration) or "붕괴 직전 10초를 직접 확인하세요."
-    if col_start is not None:
+    if reset_at is not None and result != "kill" and not (tank_chain or fang_chain or roar_chain or vchain or lake_chain or pus_chain):
+        # 1.0.30 리셋 (일부러 똥물) · 뿌리는 리셋 전에서
+        pre = [d for d in deaths if float(d.get("sec") or 0) < reset_at - 0.5]
+        def _sp_of(d):
+            lh = d.get("lastHit") or {}
+            return lh.get("canonicalMechanic") or lh.get("spellName") or "?"
+        cause = {"group": "리셋 (똥물)", "code": "LAKE_RESET", "confidence": "likely",
+                 "label": (f"{mmss(reset_at)} 똥물 {reset_n}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"
+                           + (f" · 리셋 전 사망 {len(pre)}명 (첫 {short(pre[0].get('name'))} {mmss(pre[0].get('sec'))} {_sp_of(pre[0])})" if pre else ""))}
+        near = [d for d in pre if float(d.get("sec") or 0) >= reset_at - PRE_COLLAPSE_SEC * 2]
+        cause["next"] = (("리셋 전 사망: " + " · ".join(f"{mmss(d.get('sec'))} {short(d.get('name'))}({_sp_of(d)})" for d in near[:5])
+                          + (" …" if len(near) > 5 else "") + " → 맨 앞 기술부터 막기") if near
+                         else "리셋 전에 확정 실패 없음 · 리셋 콜 이유를 공대에서 확인")
+        _fs = fm.get("sec") if fm.get("sec") is not None else (dwin["wave"][0][1] if dwin["wave"] else None)
+        if _fs is None or float(_fs) >= reset_at - 0.5 or str(first).startswith("붕괴("):
+            first = (f"리셋({mmss(reset_at)}) 전 확정 실패 없음"
+                     + (f" · 리셋 전 첫 사망 {short(pre[0].get('name'))} {mmss(pre[0].get('sec'))} ({_sp_of(pre[0])}) [추정]" if pre else ""))
+            first_kind = None
+    if col_start is not None and cause.get("code") != "LAKE_RESET":
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
             cause["label"] += f" · 붕괴 전 사망 {len(before)}명 (첫 {short(before[0].get('name'))} {mmss(before[0].get('sec'))})"
@@ -1959,7 +2113,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         bits.append(f"{len(hearts)}심장 도달")
     dps = " · ".join(bits)
     # 확정 실패로 원인을 잡았어도 딜 미달이면 다음 풀에 한 줄 더
-    if h1_short and cause.get("code") not in ("HEART1_DPS", "HEART1_LAKE", "KILL"):
+    if h1_short and cause.get("code") not in ("HEART1_DPS", "HEART1_LAKE", "KILL", "PUS_DOME", "LAKE_RESET"):
         cause["next"] += " / " + NEXT["heart1_dps"]
 
     extra = []
@@ -2039,6 +2193,11 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if lake_rows:
             extra.append("똥물 " + lake_line(lake_rows))
             plan["venomLake"] = lake_rows
+        _pf = [c for c in pus_rows if c["sec"] >= 120 or c["fail"]]
+        if _pf:   # 1.0.30 흉물 곪은 폭발 (1심장 직전 2:20 과 실패한 시전)
+            extra.append("곪은폭발 " + " · ".join(f"{mmss(c['sec'])} 돔 밖 {len(c['hits'])}명" + (f"(사망 {len(c['killed'])})" if c["killed"] else "")
+                                               for c in _pf[:4]) + " (탱 제외)")
+            plan["pusBlast"] = pus_rows
         if vr:
             cl = vr["clusters"]
             extra.append(f"살무사 첫 {mmss(cl[0]['sec'])} · {sum(c['count'] for c in cl)}마리 · "

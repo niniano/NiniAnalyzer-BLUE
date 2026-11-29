@@ -22,7 +22,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-VERSION = "1.0.29-DAY"
+VERSION = "1.0.30-DAY"
 CACHE_NAME = "day_summary_v1.json"
 SUPPORTED = {3429, 3492}
 
@@ -270,7 +270,8 @@ def try_facts(enc: int, d, use_cache: bool = True) -> dict:
         res["lake"] = {"n": len(lake), "dead": sum(1 for x in lake if x.get("died") is not None),
                        "lakeKill": sum(1 for x in lake if x.get("lakeKill")),
                        "short": sum(1 for x in lake if float(x.get("dur") or 0) <= 2.0),
-                       "shortKill": sum(1 for x in lake if float(x.get("dur") or 0) <= 2.0 and x.get("lakeKill"))}
+                       "shortKill": sum(1 for x in lake if float(x.get("dur") or 0) <= 2.0 and x.get("lakeKill")),
+                       "reset": sum(1 for x in lake if x.get("reset"))}
         res["heart1Short"] = bool(out.get("heart1Short"))
     try:
         cache.write_text(json.dumps(res, ensure_ascii=False, default=lambda o: dict(o) if isinstance(o, Counter) else str(o)),
@@ -480,14 +481,21 @@ def _ulatek(fs, wipes, summary, todo):
             txt += f" · 유체 광폭 {enr}"
             todo.append("남쪽 유체는 광폭(산성 배출) 전에 처치 · 광폭 시전 땐 배정된 CC")
         summary.append(txt)
+    # 1.0.30 흉물 곪은 폭발 돔 밖 → 전멸 (그 뒤 똥물은 리셋)
+    dome = [f for f in wipes if (f.get("cause") or {}).get("code") == "PUS_DOME"]
+    if dome:
+        summary.append(f"흉물 곪은 폭발 돔 밖 → 전멸 {len(dome)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in dome) + ")")
+        todo.append("1심장 직전 2:20 흉물 곪은 폭발 전에 전원 흉물 곁 10미터 안(돔)으로 복귀")
     lake_root = sum(1 for f in wipes if "똥물" in str((f.get("cause") or {}).get("group") or ""))
     # 1.0.29: 똥물 틱은 생명력 약 11% · 잠깐(2틱)은 안 죽음 → 「똥물로 사망」 = 마지막 피해가 죽음의 맹독
     n_in = sum((f.get("lake") or {}).get("n", 0) for f in fs)
     lk = sum((f.get("lake") or {}).get("lakeKill", 0) for f in fs)
     other = sum((f.get("lake") or {}).get("dead", 0) for f in fs) - lk
+    rs = sum((f.get("lake") or {}).get("reset", 0) for f in fs)
     if n_in or lake_root:
         summary.append(f"똥물(죽음의 맹독) 1초에 생명력 약 {LAKE_TICK_PCT}% · 빠짐 {n_in}번 · 똥물로 사망 {lk}"
                        + (f" · 빠진 채 다른 피해로 사망 {other}" if other > 0 else "")
+                       + (f" · 그중 리셋(일부러) {rs}" if rs else "")
                        + (f" · 똥물이 들어간 원인 {lake_root}트" if lake_root else ""))
         if lake_root:
             todo.append("똥물 빠지면 바로 나오기 (1초에 생명력 약 11% · 잠깐은 버티지만 오래 있거나 피 낮으면 쓰러짐) · 1심장 구간 동선 확인")

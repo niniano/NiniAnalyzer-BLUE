@@ -80,8 +80,12 @@ class LakeGuards(unittest.TestCase):
         self.assertNotIn("똥물", out["lines"]["첫 실수"])
 
     def test_lake_with_few_dead_before_stays_root(self):
+        # 1.0.30: 3명이 한꺼번에 빠진 건 리셋 → 원인 「리셋 (똥물)」 · 2명이면 그대로 똥물이 뿌리
         deaths = [d(n, 150.0 + i, "죽음의 맹독", "nil") for i, n in enumerate(("가짜하나", "가짜둘", "가짜셋"))]
         out = U.build(*make(raw={"lake": self.lake(148.0)}, deaths=deaths, duration=166.0))
+        self.assertIn("(리셋)", out["lines"]["전멸 원인"])
+        two = [x for x in self.lake(148.0) if x["target"] != "가짜셋"]
+        out = U.build(*make(raw={"lake": two}, deaths=deaths[:2], duration=166.0))
         self.assertIn("똥물", out["lines"]["첫 실수"])
 
 
