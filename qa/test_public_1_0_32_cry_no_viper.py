@@ -37,7 +37,8 @@ class CryNoViper(unittest.TestCase):
         self.assertNotIn("그 전에 살무사", out["cause"]["label"])
 
     def test_egg_advice_and_versions(self):
-        self.assertIn("못 내려놓", U.NEXT["egg_viper"])
+        self.assertTrue(U.NEXT["egg_viper"].startswith("꼬리 내려찍기 소킹(2:14 무렵)까지 들고 파도 피하기"))
+        self.assertNotIn("못 내려놓", U.NEXT["egg_viper"])
         self.assertEqual(U.VERSION, "ULATEK-CONCLUSION-V2.8")
         self.assertEqual(ds.VERSION, "1.0.32-DAY")
 

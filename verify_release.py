@@ -441,7 +441,7 @@ print('1.0.31 GATE PASS — ulatek reset roots')
 _u32 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
 assert 'VERSION = "ULATEK-CONCLUSION-V2.8"' in _u32, '1.0.32: version'
 assert '    if raw.get("available") and _col0 is not None and result != "kill":\n        _cr0 = cry_review(' in _u32, '1.0.32: cry root without viper'
-assert '_m0 + 6.0' in _u32 and '못 내려놓' in _u32, '1.0.32: cry round · egg advice'
+assert '_m0 + 6.0' in _u32 and '"egg_viper": "꼬리 내려찍기 소킹' in _u32, '1.0.32: cry round · egg advice'
 assert 'VERSION = "1.0.32-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.32: day summary'
 assert '("1.0.32", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_32_cry_no_viper.py').is_file() and (ROOT/'README_1_0_32.md').is_file()
