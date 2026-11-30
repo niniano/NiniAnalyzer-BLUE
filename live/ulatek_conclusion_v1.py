@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.7"   # 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V2.8"   # 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알은 못 내려놓음(꼬리 내려찍기 소킹 → 유체) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -98,6 +98,8 @@ POTION_WORD = "물약"
 # V2.0 알 운반 → 살무사 (2026-11-03 신화 44트 실측 · 공대 공략 「알 든 상태에서 알끼리 닿거나 파도·살무사 맞으면 신화는 1시간 디버프」)
 #  · 유독한 껍질 1307612 = 알 들고 있는 동안 (떨어지면 썩은 노른자 1312150)
 #  · 알 든 사람이 부식의 파도에 맞거나(14트) 알끼리 부딪히면(맹독성 분출 · 8트) 0.1~6초 안에 역병비늘 살무사가 나온다
+#  · 1.0.32 알은 내려놓을 수 없다. 꼬리 두 마리가 나와 내려찍는 데(2:14 · 2:17 무렵)에 소킹해서 맞아야
+#    역병비늘 유체로 바뀐다 → 그때까지 40초 넘게 들고 꼬리 파도를 피해야 함 (알 든 사람 파도 맞음은 2:00 앞뒤에 많음)
 #  · 살무사: 아무나 주시 → 점프해서 착지 범위 스턴 (석화의 독침 1305163) · 44트 중 35트가 살무사가 먼저 나온 뒤 붕괴
 #  · 막을 수 없는 분노는 1:15~1:16(8트) · 1:25(12트)에 거의 같은 시각으로 반복 → 붕괴 20초보다 앞이면 첫 실수에서 뺀다
 SHELL = 1307612
@@ -236,7 +238,7 @@ NEXT = {
     "pus_dome": "1심장 직전 2:20 흉물 「곪은 폭발」 전에 전원 흉물 곁 10미터 안(돔)으로 복귀 · 밖에 있으면 한 방에 최대 생명력만큼(약 100만) 맞아 거의 즉사 · 돌아올 길 미리 비우기.",
     "venom_lake": "알방으로 갈 때 단상 끝에서 뛰어내리지 말고 정해진 길로 건너기 · 똥물(죽음의 맹독)에 빠지면 바로 나오기 (1초에 생명력 약 11% · 잠깐은 버티지만 오래 있거나 피 낮으면 쓰러짐).",
     "egg_died": "알 든 사람이 죽으면 그 자리에서 알이 깨져 공대 전체 부패한 막 + 살무사 · 알 운반자 힐·생존기 우선.",
-    "egg_viper": "알 든 사람은 파도 피하기가 최우선 (꼬리 파도 방향 미리 · 이동기 아끼기) · 알끼리 3미터 · 살무사 주시 대상은 공대에서 떨어지고 나머지는 착지 자리 피하기 (석화의 독침 스턴).",
+    "egg_viper": "알은 못 내려놓으니 꼬리 내려찍기 소킹(2:14 무렵)까지 들고 파도 피하기가 최우선 (꼬리 파도 방향 미리 · 2:00 앞뒤 파도 · 이동기 아끼기) · 알끼리 3미터 · 살무사 주시 대상은 공대에서 떨어지고 나머지는 착지 자리 피하기 (석화의 독침 스턴).",
 }
 EGG_VIPER_KIND = "알 운반 → 살무사"
 
@@ -1728,11 +1730,15 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 k -= 1
             vchain = _cl[k]
     # 1.0.30 붕괴가 고통스러운 절규면 절규 놓침이 뿌리
+    # 1.0.32 살무사가 없어도 (2심장에 절규 2짤을 놓치면 전멸)
     _cry_root = None
-    if vchain and raw.get("available") and _col0 is not None and result != "kill":
+    if raw.get("available") and _col0 is not None and result != "kill":
         _cr0 = cry_review(raw, {r.get("guid"): short(r.get("name")) for r in ((facts or {}).get("roster") or [])})
         _miss = [m for m in (_cr0.get("misses") or []) if float(_col0) - 5.0 <= float(m["sec"]) <= float(_col0) + 1.0]
         _cs = ((raid or {}).get("collapse") or {}).get("spells") or {}
+        if _miss:   # 1.0.32 같은 짤에서 붕괴 뒤에 끝난 놓침도 셈
+            _m0 = float(_miss[0]["sec"])
+            _miss = [m for m in (_cr0.get("misses") or []) if _m0 <= float(m["sec"]) <= _m0 + 6.0]
         if _miss and _cs and max(_cs.items(), key=lambda kv: kv[1])[0] == "고통스러운 절규":
             _cry_root = {"sec": float(_miss[0]["sec"]), "n": len(_miss), "nth": [m.get("nth") for m in _miss],
                          "viper": vchain}
