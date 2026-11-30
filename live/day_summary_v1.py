@@ -486,6 +486,11 @@ def _ulatek(fs, wipes, summary, todo):
     if dome:
         summary.append(f"흉물 곪은 폭발 돔 밖 → 전멸 {len(dome)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in dome) + ")")
         todo.append("1심장 직전 2:20 흉물 곪은 폭발 전에 전원 흉물 곁 10미터 안(돔)으로 복귀")
+    # 1.0.31 리셋 전(알방 전) 2명 넘게 사망 → 알방 딜 부족
+    pre = [f for f in wipes if (f.get("cause") or {}).get("code") == "PRE_RESET_DEATHS"]
+    if pre:
+        summary.append(f"리셋 전(알방 전) 2명 넘게 사망 → 리셋 {len(pre)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in pre) + ")")
+        todo.append("알방 가기 전에 죽지 않기 (2명 넘게 죽으면 알방 딜이 모자람) · 1페 똬리 들어가기 · 심장 바닥 · 흉물 돔")
     lake_root = sum(1 for f in wipes if "똥물" in str((f.get("cause") or {}).get("group") or ""))
     # 1.0.29: 똥물 틱은 생명력 약 11% · 잠깐(2틱)은 안 죽음 → 「똥물로 사망」 = 마지막 피해가 죽음의 맹독
     n_in = sum((f.get("lake") or {}).get("n", 0) for f in fs)

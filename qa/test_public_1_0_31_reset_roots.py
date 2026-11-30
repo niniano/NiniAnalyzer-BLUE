@@ -57,6 +57,15 @@ class ResetRoots(unittest.TestCase):
         self.assertIn("2:25 똥물에 빠짐 가짜탱·가짜탱둘 (빠진 채 사망 1명)", out["lines"]["첫 실수"])
         self.assertIn("(리셋)", out["lines"]["전멸 원인"])
 
+    def test_two_deaths_before_reset_is_root(self):
+        # 리셋 전에 2명 넘게 죽었으면 그 사망들이 뿌리 (알방 딜 부족) · 살무사 1마리는 보통 딜로 잡음
+        ev, ds_ = lake_dive(155.0)
+        early = [death("가짜일곱", 131.0, "유령의 똬리"), death("가짜여덟", 140.5, "곪은 폭발")]
+        out = U.build(*make({"lake": ev, "pus": [{"sec": 140.4, "hits": ["가짜탱", "가짜여덟"]}]}, early + ds_))
+        self.assertEqual(out["cause"]["code"], "PRE_RESET_DEATHS")
+        self.assertIn("리셋 전 사망 2명 (유령의 똬리 1 · 흉물 돔 밖(곪은 폭발) 1)", out["lines"]["전멸 원인"])
+        self.assertIn("2:35 똥물 6명 (리셋)", out["lines"]["전멸 원인"])
+
     def test_trigger_text_lake_fall(self):
         c = {"trigger": "break", "triggerSec": 119.0, "names": ["가짜하나"], "lakeFall": ["가짜하나"]}
         self.assertIn("알 든 가짜하나 똥물에 빠짐 1:59 → 알 깨짐", U._trigger_txt(c))

@@ -431,6 +431,7 @@ print('1.0.30 GATE PASS — pus dome + lake reset')
 _u31 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
 assert 'VERSION = "ULATEK-CONCLUSION-V2.7"' in _u31 and 'LAKE_RESET_TIGHT = 6.0' in _u31 and 'RESET_ROOT_SEC = 30.0' in _u31, '1.0.31: reset roots'
 assert '"code": "CRY_MISS"' in _u31 and '"LAKE_FALL_RESET"' in _u31 and 'c.get("lakeFall")' in _u31, '1.0.31: codes'
+assert '"code": "PRE_RESET_DEATHS"' in _u31 and 'RESET_VIPER_MIN = 2' in _u31 and 'RESET_PRE_DEATHS = 2' in _u31, '1.0.31: reset roots'
 assert 'VERSION = "1.0.31-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.31: day summary'
 assert '("1.0.31", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_31_reset_roots.py').is_file() and (ROOT/'README_1_0_31.md').is_file()

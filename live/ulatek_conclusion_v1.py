@@ -201,6 +201,12 @@ LAKE_RESET_SPAN = 10.0
 LAKE_RESET_TIGHT = 6.0           # 리셋 무리: 6초 안에 3명 넘게
 LAKE_RESET_DEAD_SHARE = 0.6      # 그 무리의 60% 넘게 빠진 채 사망
 RESET_ROOT_SEC = 30.0            # 리셋 전 이 안쪽의 실수 · 사망만 리셋 이유로 봄
+# 1.0.31 리셋 앞 원인: 살무사 2마리+ (1마리는 보통 딜로 잡음) · 알방 전 사망 2명+ (알방 딜 부족)
+RESET_VIPER_MIN = 2
+RESET_VIPER_QUICK_SEC = 15.0     # 살무사 나오고 15초 안에 리셋했으면 1마리라도 그게 이유
+RESET_VIPER_STALE_SEC = 60.0
+RESET_PRE_DEATHS = 2
+RESET_ROOT_CODES = {"EGG_VIPER", "VIPER_HEART1_LAKE", "HEART1_LAKE", "LAKE_RESET", "UNCHECKED_RAGE", "COLLAPSE", "UNKNOWN"}
 TANK_DEATH_BEFORE = (3.0, 20.0)
 TANK_NEXT_BY_SOURCE = (   # 탱이 맞은 것 중 앞에 있는 것으로 조언 (보스 근접은 탱이 원래 맞는 것이라 맨 뒤)
     ("약화된 파멸비늘", "doomscale_tank"),
@@ -1709,6 +1715,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if _rsv and _rsv["reset"]:
             _v_at = min(_v_at, float(_rsv["sec"]))
             _v_reset = _rsv
+    _R_reset = _v_reset   # 1.0.31 리셋 앞 원인 고르기에 씀
     if vr and result != "kill" and _v_at is not None:
         _cl = list(vr["clusters"])
         _vu = max(_v_at, _v_col) + 1.0   # 위쪽은 붕괴(또는 리셋 중 늦은 쪽) · 아래쪽은 이른 쪽 25초 전
@@ -2177,7 +2184,75 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             first = (f"리셋({mmss(reset_at)}) 전 확정 실패 없음"
                      + (f" · 리셋 전 첫 사망 {short(pre[0].get('name'))} {mmss(pre[0].get('sec'))} ({_sp_of(pre[0])}) [추정]" if pre else ""))
             first_kind = None
-    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET"):
+    # 1.0.31 똥물 리셋은 대부분 살무사가 나오거나 누가 먼저 죽어서 → 리셋 앞 원인을 고른다
+    #  · 1심장 전 살무사 1마리는 보통 딜로 잡음 · 2마리 넘게 나오면 실패로 보고 똥물 → 알 특임 실패가 뿌리
+    #  · 알방 가기 전 2명 넘게 죽으면 알방 딜이 모자라 실패 → 그 사망들이 뿌리
+    #  · 사망 원인 예: 1페 유령의 똬리 안 들어옴 · 알 특임 파도/충돌 → 살무사 · 심장 때 바닥 · 돔 안 들어옴 /
+    #    알방 송곳니 끊기 타이밍 · 광폭 · 차단 실패 · 힐 부족 · 바닥
+    _RR = _R_reset if (_R_reset and _R_reset.get("reset") and result != "kill") else None
+    _code0 = str(cause.get("code") or "")
+    _vct = (float(vchain["triggerSec"] if vchain.get("triggerSec") is not None else vchain["sec"]) if vchain else None)
+    if (_RR and (_code0 in RESET_ROOT_CODES or _code0.startswith("WINDOW_"))
+            and not (_vct is not None and _vct >= float(_RR["sec"]) - 0.5)):   # 리셋 뒤 살무사로 이미 잡은 판정은 그대로
+        R = float(_RR["sec"])
+        # 리셋에 가장 가까운 살무사 줄 (25초 간격으로 이어진 무리)
+        _vc = [c for c in ((vr or {}).get("clusters") or [])
+               if float(c["triggerSec"] if c.get("triggerSec") is not None else c["sec"]) < R]
+        _chain = []
+        for c in _vc:
+            if _chain and float(c["sec"]) - float(_chain[-1]["sec"]) > VIPER_BEFORE_COLLAPSE_SEC:
+                _chain = []
+            _chain.append(c)
+        _ct = (lambda c: float(c["triggerSec"] if c.get("triggerSec") is not None else c["sec"]))
+        if _chain and R - _ct(_chain[-1]) > RESET_VIPER_STALE_SEC:
+            _chain = []   # 1분 넘게 지난 살무사는 처리된 것으로 봄
+        nV = sum(int(c.get("count") or 1) for c in _chain)
+        _egg_start = float(h1["endSec"]) if h1 and h1.get("endSec") is not None and _heart_done(h1) else None
+        _cut = min(R, _egg_start) if _egg_start is not None else R
+        D = [d for d in deaths if float(d.get("sec") or 0) < _cut - 0.5]
+        _rs_txt = f"{mmss(R)} 똥물 {_RR['n']}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"
+        _vkill = [d for d in deaths if _chain and _ct(_chain[0]) <= float(d.get("sec") or 0) < R
+                  and "살무사" in str((d.get("lastHit") or {}).get("sourceName") or "")]   # 살무사에게 죽음 = 못 잡음
+        if _chain and _v_col is not None and _ct(_chain[0]) > float(_v_col) + 1.0:
+            _chain, nV, _vkill = [], 0, []   # 몰살이 먼저 시작됐으면 그 뒤 살무사는 결과
+        if _chain and (nV >= RESET_VIPER_MIN or R - _ct(_chain[-1]) <= RESET_VIPER_QUICK_SEC or _vkill):
+            c0 = _chain[0]
+            if True:
+                cause = {"group": EGG_VIPER_KIND, "code": "EGG_VIPER",
+                         "confidence": "verified" if c0.get("trigger") in ("wave", "burst", "break") or c0.get("diedHolding") else "likely",
+                         "label": (f"{_trigger_txt(c0)} → 살무사 {nV}마리 ({mmss(c0['sec'])}~)"
+                                   + (f" → 1심장 {h1_hp:.1f}% 미달" if h1_short and h1 and float(h1.get("startSec") or 0) > float(c0["sec"]) else "")
+                                   + (f" → 살무사에게 {len(_vkill)}명 사망" if _vkill else "")
+                                   + " → " + _rs_txt),
+                         "next": (NEXT["egg_ground"] if c0.get("trigger") == "ground"
+                                  else NEXT["egg_died"] if c0.get("diedHolding") else NEXT["egg_viper"])}
+                first = f"{stage_at(_ct(c0), hearts, p3)} {mmss(_ct(c0))} {_trigger_txt(c0)} → 살무사 {nV}마리 [{CONF[cause['confidence']]}]"
+                first_kind = "egg_viper"
+        elif len(D) >= RESET_PRE_DEATHS:
+            from collections import Counter as _C
+            def _sp(d):
+                lh = d.get("lastHit") or {}
+                n = str(lh.get("canonicalMechanic") or lh.get("spellName") or "?")
+                if n == "곪은 폭발":
+                    return "흉물 돔 밖(곪은 폭발)"
+                if n in ("근접 공격", "근접") and lh.get("sourceName"):
+                    return f"{short(lh.get('sourceName'))} 근접"
+                return n
+            _cnt = _C(_sp(d) for d in D)
+            _sum = " · ".join(f"{k} {v}" for k, v in _cnt.most_common(4))
+            _where = "알방 전" if _egg_start is not None and _egg_start <= R else "리셋 전"
+            cause = {"group": "리셋 전 사망 2명+", "code": "PRE_RESET_DEATHS", "confidence": "likely",
+                     "label": (f"{_where} 사망 {len(D)}명 ({_sum})"
+                               + (" → 알방 딜 부족" if _where == "알방 전" else "")
+                               + (f" · 살무사 {nV}마리" if _chain else "")
+                               + " → " + _rs_txt),
+                     "next": ("알방 가기 전에 죽지 않기 (2명 넘게 죽으면 알방 딜이 모자람) · 먼저 죽은 기술: "
+                              + " · ".join(f"{mmss(d.get('sec'))} {short(d.get('name'))}({_sp(d)})" for d in D[:4])
+                              + (" …" if len(D) > 4 else ""))}
+            first = (f"{stage_at(D[0].get('sec'), hearts, p3)} {mmss(D[0].get('sec'))} {short(D[0].get('name'))} 사망 ({_sp(D[0])})"
+                     f" · {_where} 사망 {len(D)}명 [추정]")
+            first_kind = "pre_reset_deaths"
+    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS"):
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
             cause["label"] += f" · 붕괴 전 사망 {len(before)}명 (첫 {short(before[0].get('name'))} {mmss(before[0].get('sec'))})"
