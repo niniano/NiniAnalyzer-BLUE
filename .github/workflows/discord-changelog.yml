@@ -1,0 +1,54 @@
+# 디스코드 체인지로그 임베드 (NiniTools 와 같은 모양: 파란 제목 「NiniAnalyzer_Public <버전>」 = 설치 파일 받기 · 점 목록)
+# - 릴리스 Publish → build-release.yml 이 설치 파일을 붙인 뒤 한 번 (시험판은 안 올림)
+# - Actions 탭 「Run workflow」: 태그를 넣어 직접 올리기 · dry_run 을 켜면 올리지 않고 로그에 임베드만 출력
+# 내용은 그 태그의 live/public_onboarding.py WHATS_NEW (프로그램 「새 소식」과 같은 글) · 스크립트는 NiniTools 저장소 것
+# 필요한 설정 (이 저장소 Settings → Secrets and variables → Actions):
+#   Secret   DISCORD_CHANGELOG_WEBHOOK : 체인지로그 채널 웹훅 주소 (없으면 아무것도 안 올림 · NiniTools 와 같은 값이면 같은 채널)
+#   Variable DISCORD_CHANGELOG_ROLE_ID : 알림 보낼 역할 번호 (선택)
+name: Discord changelog
+
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "릴리스 태그 (예: v1.0.32)"
+        required: true
+      dry_run:
+        description: "올리지 않고 임베드만 보기"
+        type: boolean
+        default: false
+  workflow_call:
+    inputs:
+      tag:
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  post:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.tag }}
+          path: blue
+          sparse-checkout: live
+      - uses: actions/checkout@v4
+        with:
+          repository: niniano/NiniTools
+          path: nt
+          sparse-checkout: .github/discord
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Post changelog embed
+        env:
+          DISCORD_CHANGELOG_WEBHOOK: ${{ secrets.DISCORD_CHANGELOG_WEBHOOK }}
+          DISCORD_CHANGELOG_ROLE_ID: ${{ vars.DISCORD_CHANGELOG_ROLE_ID }}
+          GITHUB_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ inputs.tag }}
+          DRY_RUN: ${{ inputs.dry_run && '1' || '0' }}
+        run: python nt/.github/discord/post_blue_changelog_embed.py "$RELEASE_TAG" blue
