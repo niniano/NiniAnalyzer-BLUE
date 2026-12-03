@@ -1850,6 +1850,7 @@ def _lust_raidwide_aura_rows(rows: list[dict]) -> list[dict]:
 _COMBAT_POTION_IDS = {
     1236616,
     1236994,
+    1295132,   # 1.0.33 액화 광택제
 }
 
 

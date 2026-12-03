@@ -174,6 +174,8 @@ FALLBACK_SELECTOR_SPELLS = {
     # catalog has been generated. Empty specIDs means raid-wide selector capture.
     1236616: {"name": "빛의 잠재력", "displayNameKo": "빛의 잠재력", "kind": "potion", "specIDs": []},
     1236994: {"name": "무모함의 물약", "displayNameKo": "무모함의 물약", "kind": "potion", "specIDs": []},
+    # 1.0.33: 액화 광택제 = 전투 물약 (빛의 잠재력과 같은 물약 쿨)
+    1295132: {"name": "액화 광택제", "displayNameKo": "액화 광택제", "kind": "potion", "specIDs": []},
     1295247: {"name": "농축된 실버문 생명력 물약", "kind": "defensive_potion", "specIDs": []},
     121471: {"name": "어둠의 칼날", "kind": "spell", "specIDs": [261]},
     185313: {"name": "어둠의 춤", "kind": "spell", "specIDs": [261]},
@@ -211,7 +213,7 @@ def _load_selector_catalog():
                 # Light's Potential as a Subtlety spell. Verified potion IDs win
                 # over stale catalog metadata so Live capture is correct immediately
                 # after overwrite, even before cooldown data is regenerated.
-                for sid in (1236616, 1236994):
+                for sid in (1236616, 1236994, 1295132):
                     if sid in rows:
                         rows[sid]["kind"] = "potion"
                         rows[sid]["specIDs"] = []

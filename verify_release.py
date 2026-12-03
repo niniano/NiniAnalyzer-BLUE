@@ -449,7 +449,9 @@ print('1.0.32 GATE PASS — ulatek cry miss without viper')
 
 # 1.0.33: 빛의 잠재력도 물약으로 셈
 _u33 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.9"' in _u33 and 'POTION_IDS = (1236616, 1236994)' in _u33, '1.0.33: potion ids'
+assert 'VERSION = "ULATEK-CONCLUSION-V2.9"' in _u33 and 'POTION_IDS = (1236616, 1236994, 1295132)' in _u33, '1.0.33: potion ids'
+assert 'code": "COIL_SHORT"' in _u33 and 'COIL_SHORT_MISSING = 2' in _u33, '1.0.33: coil short'
+assert (ROOT/'qa/test_public_1_0_33_coil_short.py').is_file()
 assert 'f[9] in POTION_ID_STRS' in _u33 and 'pot_toks' in _u33, '1.0.33: potion scan'
 assert 'VERSION = "1.0.33-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.33: day summary'
 assert '("1.0.33", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')

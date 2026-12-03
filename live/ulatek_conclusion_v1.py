@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.9"   # 1.0.33 빛의 잠재력도 물약으로 셈 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V2.9"   # 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -84,6 +84,12 @@ MYTHIC_P3_SEC = 400             # 6:40 · 사이페와 3페 경계 (첫 뱀의 �
 COIL_CAST = 1299010
 COIL_SOAK = 1300685
 COILS_MYTHIC = 8
+# 1.0.33 (공대 피드백): 막페 들어가기 전 사이페 똬리 — 자기 조(엑스 · 동그라미 · 해골) 차례에 몇 명이 안 들어가면
+# 들어간 사람이 더 맞고 힐이 밀려 똬리에 사망 → 막페 인원이 모자라 딜 부족 (예: 1타 3명만 · 4명 빠짐 → 5:44~5:54 4명 사망 → 보스 1%)
+COIL_SHORT_MISSING = 2          # 같은 조 다른 타보다 2명 넘게 빠지면 「조원 빠짐」
+COIL_DEATHS_MIN = 2             # 똬리 구간에 똬리로 2명 넘게 죽으면 그게 뿌리
+COIL_DEATH_AFTER = 6.0
+COIL_LATE_WIPE_SEC = 60.0       # 마지막 똬리 뒤 1분 넘게 버텼으면 「막페 인원 부족」
 FANG = 1311611
 FANG_SYNC_SEC = 1.5
 # 1.0.23: 송곳니 줄을 끊으면 공대 전체에 역병의 핏줄(1311609) · 2초마다 틱(1317955) 3번 (끊는 순간 + 2초 + 4초)
@@ -96,7 +102,7 @@ FANG_LATE_DEATH_SEC = 12.0        # 늦게 끊고 이 안에 붕괴가 시작되
 EGG_BURST = 1307635
 POTION_WORD = "물약"
 # 1.0.33 이름에 「물약」이 없는 전투 물약 (빛의 잠재력) 도 센다 · 전에는 빠져서 선물약 · 심장 물약이 덜 셈
-POTION_IDS = (1236616, 1236994)   # 빛의 잠재력 · 무모함의 물약
+POTION_IDS = (1236616, 1236994, 1295132)   # 빛의 잠재력 · 무모함의 물약 · 액화 광택제 (1.0.33 · 같은 물약 쿨)
 POTION_ID_STRS = {str(x) for x in POTION_IDS}
 # V2.0 알 운반 → 살무사 (2026-11-03 신화 44트 실측 · 공대 공략 「알 든 상태에서 알끼리 닿거나 파도·살무사 맞으면 신화는 1시간 디버프」)
 #  · 유독한 껍질 1307612 = 알 들고 있는 동안 (떨어지면 썩은 노른자 1312150)
@@ -720,6 +726,25 @@ def soul_coil_review(raw: dict, mythic: bool, duration: float) -> dict | None:
             cross.append(f"{name}({'·'.join(str(g + 1) for g in teams)}조)")
         owner[name] = max(teams, key=lambda g: team[g][name])
     empty = [k + 1 for k, names in enumerate(per) if not names]
+    # 1.0.33 조원 빠짐: 이 타와 가장 많이 겹치는 다른 타의 소킹 인원을 「같은 조」로 보고, 그중 이 타에 안 들어온 사람
+    #  (조 순서가 1·4·7 로 딱 맞지 않아도 됨 · 킬 트라이에서도 6타를 1조가 맞기도 함) · 이미 죽은 사람은 뺌
+    dead_at = raw.get("deathSecs") or {}
+    short = []
+    for k, names in enumerate(per):
+        if not names:
+            continue
+        best = None
+        for j, other in enumerate(per):
+            if j == k or not other:
+                continue
+            ov = len(set(names) & set(other))
+            if ov >= 2 and (best is None or (ov, len(other)) > best[0]):
+                best = ((ov, len(other)), other)
+        if best is None:
+            continue
+        miss = [n for n in best[1] if n not in names and not (dead_at.get(n) is not None and dead_at[n] < slams[k])]
+        if len(miss) >= COIL_SHORT_MISSING:
+            short.append({"no": k + 1, "sec": slams[k], "n": len(names), "missing": miss})
     expect = COILS_MYTHIC if mythic else None
     cut_short = bool(expect and len(slams) < expect and duration < slams[-1] + 6.0)
     missing = bool(expect and len(slams) < expect and not cut_short)
@@ -732,8 +757,9 @@ def soul_coil_review(raw: dict, mythic: bool, duration: float) -> dict | None:
             + (" (전멸로 끊김)" if cut_short else "")
             + " · 맞은 인원 " + "·".join(str(len(n)) for n in per)
             + (" ✅" if ok else " ❌")
-            + (f" · 아무도 안 맞음 {', '.join(str(k) + '타' for k in empty)}" if empty else ""))
-    return {"slams": slams, "soakers": per, "empty": empty, "cross": cross, "ok": ok, "line": line,
+            + (f" · 아무도 안 맞음 {', '.join(str(k) + '타' for k in empty)}" if empty else "")
+            + "".join(f" · {x['no']}타 조원 {len(x['missing'])}명 빠짐 ({' '.join(x['missing'][:5])})" for x in short))
+    return {"slams": slams, "soakers": per, "empty": empty, "cross": cross, "ok": ok and not short, "short": short, "line": line,
             "teamLine": " · ".join(team_txt(g) for g in range(3) if any(k % 3 == g for k in range(len(per))))
                         + (f" · 다른 조 차례에도 맞음: {', '.join(cross[:6])}" if cross else "")}
 
@@ -2261,7 +2287,39 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             first = (f"{stage_at(D[0].get('sec'), hearts, p3)} {mmss(D[0].get('sec'))} {short(D[0].get('name'))} 사망 ({_sp(D[0])})"
                      f" · {_where} 사망 {len(D)}명 [추정]")
             first_kind = "pre_reset_deaths"
-    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS"):
+    # 1.0.33 (공대 피드백) 사이페 똬리 조원 빠짐 → 똬리 사망 2명+ → 막페 인원 부족 · 리셋/리셋 전 사망보다 앞선 뿌리
+    if result != "kill" and (str(cause.get("code") or "") in RESET_ROOT_CODES | {"LAKE_FALL_RESET", "PRE_RESET_DEATHS"}
+                             or str(cause.get("code") or "").startswith("WINDOW_")):
+        _raw2 = dict(raw or {})
+        _raw2["deathSecs"] = {}
+        for d in deaths:
+            _raw2["deathSecs"].setdefault(short(d.get("name")), float(d.get("sec") or 0))
+        _cs = soul_coil_review(_raw2, mythic, duration)
+        _sh = (_cs or {}).get("short") or []
+        if _sh:
+            s0 = _sh[0]
+            def _is_coil(d):
+                lh = d.get("lastHit") or {}
+                return "유령의 똬리" in str(lh.get("canonicalMechanic") or lh.get("spellName") or "")
+            _cd = [d for d in deaths if _is_coil(d)
+                   and float(s0["sec"]) - 0.5 <= float(d.get("sec") or 0) <= float(_cs["slams"][-1]) + COIL_DEATH_AFTER]
+            if len(_cd) >= COIL_DEATHS_MIN:
+                _tail = f"{stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸" + (f" · 보스 HP {end_hp:.1f}%" if end_hp is not None else "")
+                # 똬리 구간 안에서 바로 무너졌으면 「막페 인원 부족」이 아니라 그 자리 전멸 (예: 6:12 사이페에서 바로 전멸)
+                _late = duration - float(_cs["slams"][-1]) > COIL_LATE_WIPE_SEC
+                cause = {"group": "사이페 똬리 조원 빠짐", "code": "COIL_SHORT",
+                         "confidence": "verified" if len(s0["missing"]) >= 3 else "likely",
+                         "label": (f"사이페 똬리 {s0['no']}타 {mmss(s0['sec'])} 조원 {len(s0['missing'])}명 안 들어감"
+                                   f" ({' '.join(s0['missing'][:5])}) · 소킹 {s0['n']}명"
+                                   f" → 똬리 사망 {len(_cd)}명 ({mmss(_cd[0].get('sec'))}~{mmss(_cd[-1].get('sec'))})"
+                                   + (" → 막페 인원 부족" if _late else "") + f" → {_tail}"),
+                         "next": ("막페 들어가기 전 사이페 똬리: 알 들고 자기 조(엑스 · 동그라미 · 해골) 차례에 다 들어가서 소킹 · "
+                                  f"한 명이라도 빠지면 들어간 사람이 더 맞아 힐이 밀리고 똬리에 터짐 ({s0['no']}타 빠진 사람: "
+                                  + " ".join(s0["missing"][:6]) + ")")}
+                first = (f"{stage_at(s0['sec'], hearts, p3)} {mmss(s0['sec'])} 사이페 똬리 {s0['no']}타 조원 "
+                         f"{len(s0['missing'])}명 안 들어감 ({' '.join(s0['missing'][:5])}) [{CONF[cause['confidence']]}]")
+                first_kind = "coil_short"
+    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS", "COIL_SHORT"):
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
             cause["label"] += f" · 붕괴 전 사망 {len(before)}명 (첫 {short(before[0].get('name'))} {mmss(before[0].get('sec'))})"
