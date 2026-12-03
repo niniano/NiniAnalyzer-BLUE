@@ -454,4 +454,7 @@ assert 'f[9] in POTION_ID_STRS' in _u33 and 'pot_toks' in _u33, '1.0.33: potion 
 assert 'VERSION = "1.0.33-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.33: day summary'
 assert '("1.0.33", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_33_potion_ids.py').is_file() and (ROOT/'README_1_0_33.md').is_file()
-print('1.0.33 GATE PASS — ulatek potion ids')
+_g33 = (ROOT/'nini_wcl_gui.py').read_text(encoding='utf-8')
+assert 'if self._boss_context_key(b) != self._nav_context_key():' in _g33, '1.0.33: boss_tree echo guard'
+assert (ROOT/'qa/test_public_1_0_33_boss_echo.py').is_file()
+print('1.0.33 GATE PASS — ulatek potion ids · boss echo')

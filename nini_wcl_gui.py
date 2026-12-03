@@ -12211,6 +12211,15 @@ class App(tk.Tk):
             b = self.boss_data[idx]
         except Exception:
             return
+        # 1.0.33: boss_tree 는 숨은 옛 목록이라 직접 고를 수 없다. 선택 이벤트는 프로그램이 고른 것의 늦은 메아리뿐 →
+        # 지금 보고 있는 보스(nav)와 다르면 무시 (보던 보스 화면이 다른 보스로 넘어가던 것)
+        nav = getattr(self, "nav_state", None) or {}
+        if _event is not None and nav.get("encounterID") is not None:
+            try:
+                if self._boss_context_key(b) != self._nav_context_key():
+                    return
+            except Exception:
+                pass
 
         if sync_nav:
             self._set_nav_context(self._boss_context_key(b), page="boss", live_try_key=None)
