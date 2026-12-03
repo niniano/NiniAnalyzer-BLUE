@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.8"   # 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V2.9"   # 1.0.33 빛의 잠재력도 물약으로 셈 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -95,6 +95,9 @@ FANG_LATE_SEC = 1.9               # 핏줄이 시작되고 이만큼 지나 걸�
 FANG_LATE_DEATH_SEC = 12.0        # 늦게 끊고 이 안에 붕괴가 시작되면 원인
 EGG_BURST = 1307635
 POTION_WORD = "물약"
+# 1.0.33 이름에 「물약」이 없는 전투 물약 (빛의 잠재력) 도 센다 · 전에는 빠져서 선물약 · 심장 물약이 덜 셈
+POTION_IDS = (1236616, 1236994)   # 빛의 잠재력 · 무모함의 물약
+POTION_ID_STRS = {str(x) for x in POTION_IDS}
 # V2.0 알 운반 → 살무사 (2026-11-03 신화 44트 실측 · 공대 공략 「알 든 상태에서 알끼리 닿거나 파도·살무사 맞으면 신화는 1시간 디버프」)
 #  · 유독한 껍질 1307612 = 알 들고 있는 동안 (떨어지면 썩은 노른자 1312150)
 #  · 알 든 사람이 부식의 파도에 맞거나(14트) 알끼리 부딪히면(맹독성 분출 · 8트) 0.1~6초 안에 역병비늘 살무사가 나온다
@@ -364,7 +367,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
     doom_tok = DOOMSCALE_NPC.encode()
     coil_tok, soak_tok = f",{COIL_CAST},".encode(), f",{COIL_SOAK},".encode()
     fang_tok, egg_tok = f",{FANG},".encode(), f",{EGG_BURST},".encode()
-    pot_tok = POTION_WORD.encode()
+    pot_toks = (POTION_WORD.encode(),) + tuple(f",{x},".encode() for x in POTION_IDS)
     shell_tok, wave_tok = f",{SHELL},".encode(), f",{WAVE_SPELL},".encode()
     yolk_tok = f",{YOLK},".encode()
     lake_tok = f",{VENOM_LAKE},".encode()
@@ -389,7 +392,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             is_prey = prey_tok in raw and b"SPELL_CAST_START" in raw
             is_plan = (coil_tok in raw or soak_tok in raw or fang_tok in raw or egg_tok in raw
                        or (vtick_tok in raw and b"SPELL_DAMAGE," in raw[:60])
-                       or (pot_tok in raw and b"SPELL_AURA_" in raw))
+                       or (any(t in raw for t in pot_toks) and b"SPELL_AURA_" in raw))
             is_egg2 = (shell_tok in raw and b"SPELL_AURA_" in raw) or (yolk_tok in raw and b"SPELL_AURA_" in raw) or (lake_tok in raw and b"SPELL_AURA_" in raw) or (wave_tok in raw and b",Player-" in raw) \
                 or viper_tok in raw or (sting_tok in raw and b"SPELL_AURA_APPLIED" in raw) \
                 or (rage_tok in raw and b"SPELL_CAST_SUCCESS" in raw) \
@@ -433,7 +436,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                         except (TypeError, ValueError, IndexError):
                             pass
                     out["eggBurst"].append(row)
-                elif (POTION_WORD in f[10] and ev in ("SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED")
+                elif ((POTION_WORD in f[10] or f[9] in POTION_ID_STRS) and ev in ("SPELL_AURA_APPLIED", "SPELL_AURA_REMOVED")
                       and f[1].startswith("Player-") and f[1] == f[5]):
                     out["potions"].append({"sec": round(s, 3), "event": ev, "player": short(f[2]), "name": f[10]})
             if is_egg2 and len(f) > 6:
