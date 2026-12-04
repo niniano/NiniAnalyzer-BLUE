@@ -38,7 +38,7 @@ class CoilShort(unittest.TestCase):
         self.assertEqual(U.soul_coil_review(r, True, 600.0)["short"], [])
 
     def test_version(self):
-        self.assertEqual(U.VERSION, "ULATEK-CONCLUSION-V2.9")
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))
 
 
 class LiquidPolishPotion(unittest.TestCase):

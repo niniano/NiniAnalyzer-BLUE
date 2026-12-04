@@ -191,7 +191,7 @@ print('1.0.3 GATE PASS — onboarding / whats-new cards')
 
 # 1.0.5: 울라텍 신화 알 운반 → 살무사 (GOLD V5.2.7 · V5.3.6) · 1.0.4 태그는 1.0.3 커밋에 남아 있어 건너뜀
 _u = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u and 'def viper_review(' in _u, '1.0.5: egg carry -> viper chain'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u and 'def viper_review(' in _u, '1.0.5: egg carry -> viper chain'
 assert 'VIPER_STUN = 1303414' in _u and 'def viper_marks(' in _u and 'def egg_viper_notes(' in _u, '1.0.5: viper mark -> landing stun notes'
 assert 'notes[:0] = egg_viper_notes(vr' in _u, '1.0.5: egg/viper notes shown first'
 assert 'raidplan_ulatek' not in _u
@@ -328,7 +328,7 @@ print('1.0.18 GATE PASS — egg break membrane')
 
 # 1.0.19: 공대 계획 (공대별 택틱) · 울라텍 남쪽 구역
 _u19 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u19 and 'def south_review(' in _u19 and 'RP.resolve(' in _u19, '1.0.19: south zone + raid plan'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u19 and 'def south_review(' in _u19 and 'RP.resolve(' in _u19, '1.0.19: south zone + raid plan'
 assert (ROOT/'live/raid_plans.py').is_file() and (ROOT/'live/raid_plans_ui.py').is_file()
 assert not (ROOT/'live/raid_plans.json').exists(), '1.0.19: no personal raid plan file in BLUE'
 assert 'raid_plans_ui' in (ROOT/'nini_wcl_gui.py').read_text(encoding='utf-8')
@@ -414,14 +414,14 @@ assert (ROOT/'qa/test_public_1_0_28_session_coach.py').is_file() and (ROOT/'READ
 print('1.0.28 GATE PASS — session coach')
 # 1.0.29: 울라텍 똥물 = 마지막 피해 기준
 _u29 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'LAKE_TICK_PCT = 11' in _u29 and 'r["lakeKill"]' in _u29 and 'VERSION = "ULATEK-CONCLUSION-V2.' in _u29, '1.0.29: lake kill'
+assert 'LAKE_TICK_PCT = 11' in _u29 and 'r["lakeKill"]' in _u29 and 'VERSION = "ULATEK-CONCLUSION-V' in _u29, '1.0.29: lake kill'
 assert '잠깐 빠져도' not in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.29: day summary lake'
 assert '("1.0.29", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_29_lake_kill.py').is_file() and (ROOT/'README_1_0_29.md').is_file()
 print('1.0.29 GATE PASS — lake kill')
 # 1.0.30: 울라텍 흉물 곪은 폭발 돔 밖 · 한꺼번에 똥물 = 리셋
 _u30 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u30 and 'PUS_BLAST = 1310763' in _u30 and 'def pus_review(' in _u30 and 'def lake_reset(' in _u30, '1.0.30: pus dome'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u30 and 'PUS_BLAST = 1310763' in _u30 and 'def pus_review(' in _u30 and 'def lake_reset(' in _u30, '1.0.30: pus dome'
 assert '"code": "PUS_DOME"' in _u30 and '"LAKE_RESET"' in _u30 and '"LAKE_FALL_RESET"' in _u30 and '"code": "CRY_MISS"' in _u30, '1.0.30: codes'
 assert '-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.30: day summary'
 assert '("1.0.30", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
@@ -429,7 +429,7 @@ assert (ROOT/'qa/test_public_1_0_30_pus_dome.py').is_file() and (ROOT/'README_1_
 print('1.0.30 GATE PASS — pus dome + lake reset')
 # 1.0.31: 울라텍 살무사 기준 · 절규 놓침 · 리셋 전 원인
 _u31 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u31 and 'LAKE_RESET_TIGHT = 6.0' in _u31 and 'RESET_ROOT_SEC = 30.0' in _u31, '1.0.31: reset roots'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u31 and 'LAKE_RESET_TIGHT = 6.0' in _u31 and 'RESET_ROOT_SEC = 30.0' in _u31, '1.0.31: reset roots'
 assert '"code": "CRY_MISS"' in _u31 and '"LAKE_FALL_RESET"' in _u31 and 'c.get("lakeFall")' in _u31, '1.0.31: codes'
 assert '"code": "PRE_RESET_DEATHS"' in _u31 and 'RESET_VIPER_MIN = 2' in _u31 and 'RESET_PRE_DEATHS = 2' in _u31, '1.0.31: reset roots'
 assert 'RESET_PRE_DEATHS' in _u31, '1.0.31: day summary'
@@ -439,7 +439,7 @@ print('1.0.31 GATE PASS — ulatek reset roots')
 
 # 1.0.32: 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언
 _u32 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.' in _u32, '1.0.32: version'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u32, '1.0.32: version'
 assert '    if raw.get("available") and _col0 is not None and result != "kill":\n        _cr0 = cry_review(' in _u32, '1.0.32: cry root without viper'
 assert '_m0 + 6.0' in _u32 and '"egg_viper": "꼬리 내려찍기 소킹' in _u32, '1.0.32: cry round · egg advice'
 assert '-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.32: day summary'
@@ -449,7 +449,7 @@ print('1.0.32 GATE PASS — ulatek cry miss without viper')
 
 # 1.0.33: 빛의 잠재력도 물약으로 셈
 _u33 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V2.9"' in _u33 and 'POTION_IDS = (1236616, 1236994, 1295132)' in _u33, '1.0.33: potion ids'
+assert 'VERSION = "ULATEK-CONCLUSION-V' in _u33 and 'POTION_IDS = (1236616, 1236994, 1295132)' in _u33, '1.0.33: potion ids'
 assert 'code": "COIL_SHORT"' in _u33 and 'COIL_SHORT_MISSING = 2' in _u33, '1.0.33: coil short'
 assert (ROOT/'qa/test_public_1_0_33_coil_short.py').is_file()
 assert 'f[9] in POTION_ID_STRS' in _u33 and 'pot_toks' in _u33, '1.0.33: potion scan'
@@ -466,4 +466,7 @@ _d34 = (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8')
 assert 'VERSION = "1.0.34-DAY"' in _d34 and 'BOMB_ISOLATE_MIN_SEC = 10.0' in _d34 and 'ISOLATE_MIN_SEC = 5.0' in _d34, '1.0.34: bomb isolation'
 assert '("1.0.34", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_34_bomb_isolation.py').is_file() and (ROOT/'README_1_0_34.md').is_file()
-print('1.0.34 GATE PASS — coiled bomb isolation 10s')
+_u34 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
+assert 'VERSION = "ULATEK-CONCLUSION-V3.0"' in _u34 and 'DOOM_FOLLOW_MIN = 3' in _u34 and '"next": "doomscale_tank"' in _u34, '1.0.34: doomscale tank first'
+assert (ROOT/'qa/test_public_1_0_34_doomscale_tank.py').is_file()
+print('1.0.34 GATE PASS — coiled bomb isolation 10s · ulatek doomscale tank first')

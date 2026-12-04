@@ -204,7 +204,7 @@ class PlanWindowSave(unittest.TestCase):
                 UI.save_values("우리", "네시", "", "", path=Path(d) / "x.json")
 
     def test_version(self):
-        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V2."))   # 1.0.33
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))   # 1.0.33
 
 
 if __name__ == "__main__":

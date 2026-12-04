@@ -33,7 +33,7 @@ class PotionIds(unittest.TestCase):
         self.assertEqual(pr["pre"], ["가짜둘"])          # 풀 15초 전 선물약
 
     def test_versions(self):
-        self.assertEqual(U.VERSION, "ULATEK-CONCLUSION-V2.9")
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))
         self.assertTrue(ds.VERSION.endswith("-DAY"))   # 1.0.34: 다음 판에서도 통과하게
 
 

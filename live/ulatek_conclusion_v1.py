@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V2.9"   # 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V3.0"   # 1.0.34 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -225,7 +225,10 @@ TANK_NEXT_BY_SOURCE = (   # 탱이 맞은 것 중 앞에 있는 것으로 조언
     ("역병비늘 유체", "ooze_melee"),
     ("울라텍", "unchecked_rage"),
 )
-TANK_IGNORE_SPELLS = {1286835}   # 괴저 증기 (공대 전체 장판 · 탱만의 원인이 아님)
+TANK_IGNORE_SPELLS = {1286835}
+DOOMSCALE_NAME = "약화된 파멸비늘"
+DOOM_FOLLOW_SEC = 25.0       # 1.0.34 탱 다음 이 안에 파멸비늘에 죽은 사람
+DOOM_FOLLOW_MIN = 3   # 괴저 증기 (공대 전체 장판 · 탱만의 원인이 아님)
 HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
 
 NEXT = {
@@ -1908,6 +1911,36 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 tank_chain = {"sec": float(d["sec"]), "name": short(d.get("name")), "tops": tops, "next": nk,
                               "dmg8": float(d.get("damage8s") or 0)}
                 break
+    # 1.0.34: 약화된 파멸비늘 2마리가 같은 탱을 동시에 쳐서 탱이 맨 먼저 죽고 → 파멸비늘이 딜·힐을 줄줄이
+    #  처치 → 리셋. 붕괴 시작이 곧 탱 사망이라 위(붕괴 3~20초 앞) 조건에 안 걸림 → 첫 사망이 파멸비늘에 맞은 탱이고
+    #  뒤이어 파멸비늘에 DOOM_FOLLOW_MIN 명 넘게 죽었으면 그게 뿌리
+    if (tank_chain is None and result != "kill"
+            and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain or _cry_root)):
+        _spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
+        _pre = [d for d in deaths if reset_at is None or float(d.get("sec") or 0) < reset_at - 0.5]
+        def _by_doom(d):
+            hs = list(d.get("recentDamage") or []) + [d.get("lastHit") or {}]
+            return any(DOOMSCALE_NAME in str(h.get("sourceName") or "") for h in hs)
+        if _pre:
+            d0 = _pre[0]
+            try:
+                _sp0 = int(_spec.get(short(d0.get("name"))) or 0)
+            except (TypeError, ValueError):
+                _sp0 = 0
+            if _sp0 in TANK_SPECS and _by_doom(d0):
+                t0 = float(d0.get("sec") or 0)
+                foll = [d for d in deaths[deaths.index(d0) + 1:]
+                        if t0 < float(d.get("sec") or 0) <= t0 + DOOM_FOLLOW_SEC
+                        and str((d.get("lastHit") or {}).get("sourceName") or "").startswith(DOOMSCALE_NAME)]
+                if len(foll) >= DOOM_FOLLOW_MIN:
+                    srcs = {}
+                    for h in list(d0.get("recentDamage") or []) + [d0.get("lastHit") or {}]:
+                        if h.get("hostileSource") and h.get("sourceName") and h.get("spellID") not in TANK_IGNORE_SPELLS:
+                            srcs[h["sourceName"]] = srcs.get(h["sourceName"], 0.0) + float(h.get("amount") or 0)
+                    tank_chain = {"sec": t0, "name": short(d0.get("name")), "next": "doomscale_tank",
+                                  "tops": sorted(srcs.items(), key=lambda kv: -kv[1])[:3],
+                                  "dmg8": float(d0.get("damage8s") or 0), "doomFollow": len(foll),
+                                  "doomLast": float(foll[-1].get("sec") or t0)}
     if _cry_root:
         first = (f"{stage_at(_cry_root['sec'], hearts, p3)} {mmss(_cry_root['sec'])} 고통스러운 절규 {_cry_root['n']}번 못 끊음"
                  + (" (" + "·".join(f"{x}짤" for x in _cry_root["nth"] if x) + ")" if any(_cry_root["nth"]) else "") + " [확정]")
@@ -2009,6 +2042,13 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                            + (f" → 막을 수 없는 분노 {len(rage_mid)}회" if rage_mid else "")
                            + f" → 붕괴{top_txt} ({mmss(col_start)})"),
                  "next": NEXT[tank_chain["next"]]}
+        if tank_chain.get("doomFollow"):   # 1.0.34 탱이 붕괴 첫 사망 · 그 뒤 파멸비늘이 줄줄이
+            cause["label"] = (f"탱 {tank_chain['name']} 약화된 파멸비늘에 사망 {mmss(tank_chain['sec'])}"
+                              + (f" (8초 {tank_chain['dmg8'] / 10000:.0f}만)" if tank_chain["dmg8"] else "")
+                              + f" → 파멸비늘에 {tank_chain['doomFollow']}명 더 사망 ({mmss(tank_chain['sec'])}~{mmss(tank_chain['doomLast'])})"
+                              + (f" → {mmss(reset_at)} 똥물 리셋" if reset_at is not None else "")
+                              + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸")
+            cause["chainDone"] = True
     elif fang_chain:
         top_txt = ""
         if spells:
@@ -2319,7 +2359,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 first = (f"{stage_at(s0['sec'], hearts, p3)} {mmss(s0['sec'])} 사이페 똬리 {s0['no']}타 조원 "
                          f"{len(s0['missing'])}명 안 들어감 ({' '.join(s0['missing'][:5])}) [{CONF[cause['confidence']]}]")
                 first_kind = "coil_short"
-    if col_start is not None and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS", "COIL_SHORT"):
+    if col_start is not None and not cause.get("chainDone") and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS", "COIL_SHORT"):
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
             cause["label"] += f" · 붕괴 전 사망 {len(before)}명 (첫 {short(before[0].get('name'))} {mmss(before[0].get('sec'))})"

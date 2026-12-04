@@ -173,7 +173,7 @@ class FirstMistake(unittest.TestCase):
 
 class Version(unittest.TestCase):
     def test_version(self):
-        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V2."))   # 1.0.33
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))   # 1.0.33
 
 class ScanStun(unittest.TestCase):
     def test_reads_landing_stun(self):

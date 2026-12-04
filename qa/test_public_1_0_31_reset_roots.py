@@ -76,7 +76,7 @@ class Pins(unittest.TestCase):
     def test_versions(self):
         gui = (ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8")
         self.assertIn('PUBLIC_APP_VERSION = "1.0.', gui)   # 1.0.32: 다음 판에서도 통과하게
-        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V2."))
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))
         self.assertTrue(ds.VERSION.endswith("-DAY"))
 
 

@@ -55,7 +55,7 @@ class PusReview(unittest.TestCase):
         self.assertIn("그중 리셋(일부러 빠짐) 2명", U.lake_line(rows))
 
     def test_version_and_next(self):
-        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V2."))
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V"))
         self.assertIn("10미터 안(돔)", U.NEXT["pus_dome"])
 
 
