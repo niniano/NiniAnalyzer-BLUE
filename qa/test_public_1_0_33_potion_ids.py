@@ -34,7 +34,7 @@ class PotionIds(unittest.TestCase):
 
     def test_versions(self):
         self.assertEqual(U.VERSION, "ULATEK-CONCLUSION-V2.9")
-        self.assertEqual(ds.VERSION, "1.0.33-DAY")
+        self.assertTrue(ds.VERSION.endswith("-DAY"))   # 1.0.34: 다음 판에서도 통과하게
 
 
 if __name__ == "__main__":

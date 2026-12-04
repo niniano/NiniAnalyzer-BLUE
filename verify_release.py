@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.0.33"' in gui
+assert 'PUBLIC_APP_VERSION = "1.0.34"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.0.33"' in iss
+assert '#define AppVersion "1.0.34"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -453,10 +453,17 @@ assert 'VERSION = "ULATEK-CONCLUSION-V2.9"' in _u33 and 'POTION_IDS = (1236616, 
 assert 'code": "COIL_SHORT"' in _u33 and 'COIL_SHORT_MISSING = 2' in _u33, '1.0.33: coil short'
 assert (ROOT/'qa/test_public_1_0_33_coil_short.py').is_file()
 assert 'f[9] in POTION_ID_STRS' in _u33 and 'pot_toks' in _u33, '1.0.33: potion scan'
-assert 'VERSION = "1.0.33-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.33: day summary'
+assert '-DAY"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.0.33: day summary'
 assert '("1.0.33", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_33_potion_ids.py').is_file() and (ROOT/'README_1_0_33.md').is_file()
 _g33 = (ROOT/'nini_wcl_gui.py').read_text(encoding='utf-8')
 assert 'if self._boss_context_key(b) != self._nav_context_key():' in _g33, '1.0.33: boss_tree echo guard'
 assert (ROOT/'qa/test_public_1_0_33_boss_echo.py').is_file()
 print('1.0.33 GATE PASS — ulatek potion ids · boss echo')
+
+# 1.0.34: 똬리 암영폭탄 뒤 힐러 이탈 10초부터
+_d34 = (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8')
+assert 'VERSION = "1.0.34-DAY"' in _d34 and 'BOMB_ISOLATE_MIN_SEC = 10.0' in _d34 and 'ISOLATE_MIN_SEC = 5.0' in _d34, '1.0.34: bomb isolation'
+assert '("1.0.34", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
+assert (ROOT/'qa/test_public_1_0_34_bomb_isolation.py').is_file() and (ROOT/'README_1_0_34.md').is_file()
+print('1.0.34 GATE PASS — coiled bomb isolation 10s')

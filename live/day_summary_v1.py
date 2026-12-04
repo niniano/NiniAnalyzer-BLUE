@@ -10,7 +10,8 @@ day_summary_v1.json 으로 저장해 두고 다음부터는 바로 읽는다 (�
 
 기준값 (여러 공대 킬 로그를 같은 방법으로 잰 값):
   · 똬리 1페 전환 2:00~2:10 · 1페 단두대 막은 사람 중 딜러 55~70% · 막페 2단두대 = 막페 시작 +84초 (1단두대 +64초)
-  · 똬리 1페 위쪽 공대원이 사거리 안 힐러 2명 이하인 시간 4~11% · 암영폭탄·구슬 뒤 힐러 5초 넘게 이탈은 힐러당 하루 1번 정도
+  · 똬리 1페 위쪽 공대원이 사거리 안 힐러 2명 이하인 시간 4~11% · 구슬 뒤 힐러 5초 넘게 이탈은 힐러당 하루 1번 정도
+  · 1.0.34: 암영폭탄은 나가서 터뜨리고 영혼 3개 먹고 들어와야 해서 10초부터 (저장된 똬리 킬 트라이 132번: 5초+ 13번 · 10초+ 1번)
   · 울라텍 송곳니 줄 3:17 고정 → 1명 먼저 → 핏줄 끝난 뒤(+4초 넘게) 5명이 1초 안 · 큰 알 부화 2:54 고정
 """
 from __future__ import annotations
@@ -22,7 +23,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-VERSION = "1.0.33-DAY"
+VERSION = "1.0.34-DAY"
 CACHE_NAME = "day_summary_v1.json"
 SUPPORTED = {3429, 3492}
 
@@ -38,7 +39,8 @@ REF_TOP_THIN = (4, 11)
 HEAL_RANGE = 40.0
 EVOKER_RANGE = 30.0
 ISOLATE_RANGE = 30.0
-ISOLATE_MIN_SEC = 5.0
+ISOLATE_MIN_SEC = 5.0          # 보라구슬 뒤
+BOMB_ISOLATE_MIN_SEC = 10.0    # 1.0.34 암영폭탄 뒤 (나가서 터뜨리고 영혼 3개 먹고 들어오는 시간 · 공대 피드백)
 DPS_SOAK_WARN = 75            # 1페 전환이 늦을 때만: 1페 단두대를 딜러가 이만큼(%) 넘게 막으면 보완사항
 TOP_THIN_WARN = 15            # 위쪽 공대원이 힐러 2명 이하인 시간(%) 이만큼 넘으면 보완사항
 
@@ -193,7 +195,8 @@ def healer_metrics(scan: dict, roster: list, p1_end: float | None, end: float) -
                     t += 1.0
                 else:
                     break
-            if run >= ISOLATE_MIN_SEC:
+            need = BOMB_ISOLATE_MIN_SEC if kinds.get(e) == "암영폭탄" else ISOLATE_MIN_SEC
+            if run >= need:
                 iso.append({"name": h, "after": kinds.get(e, ""), "sec": e, "dur": run})
     carry = Counter(who for s, ev, sid, who in scan.get("debuff") or [] if sid == PURPLE_ORB and ev == "APPLIED")
     return {"healers": healers, "top": top, "bot": bot,
@@ -432,7 +435,7 @@ def _coiled(fs, wipes, summary, todo):
             parts = []
             for n, xs in sorted(iso.items(), key=lambda kv: -len(kv[1])):
                 parts.append(f"{n} {len(xs)}번 (" + ", ".join(f"{x['after']} 뒤 {x['dur']:.0f}초" for x in xs[:3]) + ")")
-            summary.append("암영폭탄·구슬 끝난 뒤 힐러가 5초 넘게 떨어져 있음: " + " · ".join(parts[:3]))
+            summary.append("암영폭탄 끝난 뒤 10초 · 구슬 끝난 뒤 5초 넘게 힐러가 떨어져 있음: " + " · ".join(parts[:3]))
             many = [n for n, xs in iso.items() if len(xs) >= 3]
             if many:
                 todo.append(", ".join(many) + ": 암영폭탄·구슬 끝나면 바로 본진 쪽으로 (힐 공백)")
