@@ -467,6 +467,9 @@ assert 'VERSION = "1.0.34-DAY"' in _d34 and 'BOMB_ISOLATE_MIN_SEC = 10.0' in _d3
 assert '("1.0.34", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_34_bomb_isolation.py').is_file() and (ROOT/'README_1_0_34.md').is_file()
 _u34 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "ULATEK-CONCLUSION-V3.0"' in _u34 and 'DOOM_FOLLOW_MIN = 3' in _u34 and '"next": "doomscale_tank"' in _u34, '1.0.34: doomscale tank first'
+assert 'VERSION = "ULATEK-CONCLUSION-V3.' in _u34 and 'DOOM_FOLLOW_MIN = 3' in _u34 and '"next": "doomscale_tank"' in _u34, '1.0.34: doomscale tank first'
 assert (ROOT/'qa/test_public_1_0_34_doomscale_tank.py').is_file()
-print('1.0.34 GATE PASS — coiled bomb isolation 10s · ulatek doomscale tank first')
+assert 'ACID_HIT_GAP = 4.0' in _u34 and 'def acid_events' in _u34 and 'BIG_EGG_PLAN_GRACE = 2.0' in _u34 and 'KILL_TIME_MYTHIC = "9:23~10:02 처치"' in _u34, '1.0.34: acid off-range · big egg plan · kill ref'
+assert '1페 딜이 늦음' not in _d34, '1.0.34: coiled p1 switch wording'
+assert (ROOT/'qa/test_public_1_0_34_acid_offrange.py').is_file()
+print('1.0.34 GATE PASS — coiled bomb isolation 10s · ulatek doomscale tank first · acid off-range · big egg plan · kill ref')

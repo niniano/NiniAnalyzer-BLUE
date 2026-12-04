@@ -23,17 +23,18 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V3.0"   # 1.0.34 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V3.1"   # 1.0.34 로그 거리 밖 유체 산성 배출도 공대 피해로 셈 · 큰 알 늦음은 공대 계획 들기 시각 기준 · 절규 앞 산성 배출 표시 · 킬 참고 9:23~10:02 · 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
-KILL_TIME_MYTHIC = "9:50~10:02 처치"   # 10/14 너프 후 다른 공대 신화 킬 10개 (WCL 2026-10-14~21)
+KILL_TIME_MYTHIC = "9:23~10:02 처치"   # 10/14 너프 후 다른 공대 신화 킬 10개 9:50~10:02 (WCL 2026-10-14~21) · 1.0.34 실측 신화 킬 9:23 · 9:45 (2심장 뒤 처치도 있음)
 TIME_LIMIT_SEC = 603            # 킬은 전부 9:50~10:02, 10:08·10:11 전멸은 보스 1% → 약 10:05가 사실상 시간 한계
 # 10/14 너프 후 신화 전멸 85개(10개 공대)의 「전멸 시각 → 보스 HP」 중앙값 (30초 구간). 다른 공대 진도 참고선.
 REF_WIPE_HP = [(0, 100.0), (30, 91.5), (60, 88.9), (90, 85.7), (120, 80.0), (150, 74.7), (180, 65.3), (210, 64.9),
                (240, 64.3), (270, 63.5), (300, 60.2), (330, 46.0), (360, 42.3), (390, 38.6), (450, 32.1),
                (480, 22.6), (510, 21.3), (540, 14.2)]
 KILL_HEARTS_MYTHIC = 3          # 공개 신화 킬 표본 2개 모두 3심장 노출 후 처치 (엔진 규칙 파일과 같음)
+# 1.0.34: 킬 조건이 아님 (2심장 뒤 9:23 처치한 킬도 있음) · 전멸 원인 고를 때 「3심장까지 간 전멸」 나누는 데만 씀
 # V1.8: 절규 시전 시간은 아직 실측 전(어느 로그에도 완료가 없음) → 늦은 차단은 표시만 하고 판정하지 않는다.
 #       기준 = 다른 공대 신화 킬 3개 차단 39번: 시전 시작→차단 중앙 0.9초 · 최대 2.2초 (WCL boss_refs 2026-10-22)
 LATE_CRY_SEC = 2.5
@@ -47,6 +48,9 @@ EGG_SMALL_SEC, EGG_SMALL_MAX_SEC, EGG_BIG_SEC = 230, 240, 270   # 3:50 / 4:00 / 
 DOOMSCALE_NPC = "-269200-"      # 약화된 파멸비늘 (공개 신화 표본 절규 시전자)
 ACID = 1313531                  # 산성 배출 · 유체(Blightscale Rawling)가 쓰면 광폭 = 실패 신호, 3페 비명꾼(Shrieker)이 쓰면 정상
 RAWLING_NPC = "-261874-"        # 역병비늘 유체 (WCL 이벤트: 킬에서는 유체 산성 배출 0, 전멸 4:57·6:31 풀에서 유체가 시전)
+# 1.0.34: 유체가 로그 거리 밖이면 시전(START·SUCCESS)은 안 찍히고 공대 피해만 찍힘 (실제 로그: 4:36 공대 전체 피해 · 시전 기록 없음)
+#   유체가 준 산성 배출 피해가 ACID_HIT_GAP 초 넘게 떨어져 있으면 따로 1회 · 시전 ±ACID_HIT_GAP 안의 피해는 그 시전으로 봄
+ACID_HIT_GAP = 4.0
 SHRIEKER_NPC = "-273577-"       # 역병비늘 비명꾼 (3페, 킬에서도 8:36~9:16 산성 배출 정상)
 EGG_DEFECT_LATE_SEC = 271       # 결함: 약화 첫 적용 · 공대 공략 4:30쯤 → 4:31 넘으면 늦음 (1.0.17 · 전에는 4:28)
 WEAKNESS = 1303410              # 결함: 약화 · 큰 알 가마솥 신호 (WCL 다른 공대 5풀 모두 4:24~4:31 시작, 공략 4:27과 일치)
@@ -151,6 +155,7 @@ BIG_EGG_HATCH_TO_DEADLINE = 85.0   # 11/9 월 6트: 부화 시작 2:54.0~2:54.1 
 # V5.4.0: 안 든 큰 알은 부화 시작 90.8초 뒤(4:24.8) 게걸스러운 파멸비늘로 나온다 (실측 5트 모두 4:24.8)
 #         큰 알을 든 채 죽어도 그 자리에서 바로 나온다 · 제대로 넣으면 안 나옴
 BIG_EGG_HATCH_TO_SPAWN = 90.8
+BIG_EGG_PLAN_GRACE = 2.0   # 1.0.34 공대 계획 들기 + 2초 (4명이 차례로 집는 시간)
 # V5.4.11: 큰 알 판정은 공대 NSRT 알림 기준 (4:05 준비 · 4:12 「큰 알 들기!」 · 4:19 「큰 알 마지막 - 5초 뒤 부화」)
 #   부화 시작(2:54) 기준 +78초 = 들기 알림 · +85초 = 마지막 알림(이때까지 들면 제때 · 위 DEADLINE) · +90.8초 = 게걸스러운 파멸비늘
 BIG_EGG_HATCH_TO_PICK_ALERT = 84.0   # (1.0.19 부터 안 씀 · 들기 시각은 공대 계획)
@@ -396,7 +401,8 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             is_pet = b"SPELL_CAST_SUCCESS,Pet-" in raw or b"SPELL_SUMMON,Player-" in raw
             is_doom = doom_tok in raw
             is_weak = weak_tok in raw
-            is_acid = acid_tok in raw and (b"SPELL_CAST_START" in raw or b"SPELL_CAST_SUCCESS" in raw)
+            is_acid = acid_tok in raw and (b"SPELL_CAST_START" in raw or b"SPELL_CAST_SUCCESS" in raw
+                                           or (b"SPELL_DAMAGE" in raw and RAWLING_NPC.encode() in raw))
             is_vein = vein_tok in raw and b"SPELL_AURA_APPLIED" in raw
             is_prey = prey_tok in raw and b"SPELL_CAST_START" in raw
             is_plan = (coil_tok in raw or soak_tok in raw or fang_tok in raw or egg_tok in raw
@@ -512,6 +518,13 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                     and SHRIEKER_NPC not in f[1]:
                 out["acid"].append({"sec": round(s, 3), "kind": "start" if ev == "SPELL_CAST_START" else "done", "src": f[1][-10:],
                                     "rawling": RAWLING_NPC in f[1]})
+            elif is_acid and len(f) > 9 and f[9] == str(ACID) and ev == "SPELL_DAMAGE" \
+                    and RAWLING_NPC in f[1] and f[5].startswith("Player-"):
+                hits = out.setdefault("acidHit", [])
+                if not hits or s - hits[-1]["last"] > ACID_HIT_GAP:
+                    hits.append({"sec": round(s, 3), "last": s, "src": f[1][-10:], "n": 0})
+                hits[-1]["last"] = s
+                hits[-1]["n"] += 1
             if is_vein and ev == "SPELL_AURA_APPLIED" and len(f) > 9 and f[9] == str(VEIN_SPELL):
                 if not out["veinFresh"] or s - out["veinFresh"][-1] > 0.5:   # 1.0.23 새 핏줄 (중첩 아님)
                     out["veinFresh"].append(round(s, 3))
@@ -1008,6 +1021,16 @@ def duty_player(duty: dict | None, roster_names=None) -> str | None:
     return next((n for n in names if n in present), None)
 
 
+def acid_events(raw: dict) -> list:
+    """1.0.34 유체 광폭 산성 배출 (시전 완료 + 시전이 안 찍힌 공대 피해 묶음) · 시각 순."""
+    done = [a for a in (raw.get("acid") or []) if a.get("kind") == "done"]
+    out = list(done)
+    for h in raw.get("acidHit") or []:
+        if not any(abs(float(h["sec"]) - float(a["sec"])) <= ACID_HIT_GAP for a in done):
+            out.append({"sec": h["sec"], "kind": "hit", "src": h.get("src"), "rawling": True, "hits": h.get("n")})
+    return sorted(out, key=lambda a: float(a["sec"]))
+
+
 def next_big_egg(plan: dict | None) -> str:
     """1.0.19 큰 알 안 집음 조언: 공대 계획 시각이 있으면 넣는다."""
     pick = (plan or {}).get("bigEggPick")
@@ -1050,6 +1073,11 @@ def big_egg_review(raw: dict, hearts: list, deaths: list, duration: float, duty:
     def _late_by(t: float, by: float) -> int:
         return int(float(t)) - int(float(by))
     late = [p for p in picks if _late_by(p["pick"], deadline) > 0]
+    # 1.0.34: 공대 계획 들기가 마지막 알림보다 늦으면 (예: 계획 4:20 · 마지막 4:19) 계획 +BIG_EGG_PLAN_GRACE 초까지 제때
+    #   (부화 4:24.8 전에 집으면 됨 · 예전엔 계획대로 집어도 넷 다 「늦음」)
+    _plan_pick = (plan or {}).get("bigEggPick")
+    if _plan_pick is not None and float(_plan_pick) > deadline:
+        late = [p for p in picks if float(p["pick"]) - float(_plan_pick) > BIG_EGG_PLAN_GRACE]
     # V5.4.0: 든 채 죽어서 떨어진 큰 알 (놓은 시각 ±1초에 그 사람 사망)
     for p in picks:
         if p.get("drop") is None:
@@ -1693,7 +1721,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         seen = [g for g, t in raw["doomSeen"].items() if t <= cut]
         died = raw.get("doomDied") or {}
         doom_alive = {"total": len(seen), "alive": sum(1 for g in seen if not (g in died and died[g] <= cut))}
-    acid_done = [a for a in (raw.get("acid") or []) if a["kind"] == "done"]
+    acid_done = acid_events(raw)
     # 1.0.19 공대 계획 (공대원으로 고름 · 없으면 시각 판정 안 함)
     roster_names = [r.get("name") for r in ((facts or {}).get("roster") or [])] if (facts or {}).get("roster") else None
     rplan = RP.resolve(roster_names) if mythic else None
@@ -2025,9 +2053,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     elif _cry_root:
         top, n = max(spells.items(), key=lambda kv: kv[1])
         _v = _cry_root["viper"]
+        # 1.0.34 절규 앞 3~40초 안 유체 광폭(산성 배출) · 공대 피가 빠진 채 절규
+        _ac = [a for a in acid_done if float(_cry_root["sec"]) - 40.0 <= float(a["sec"]) <= float(_cry_root["sec"]) - 3.0]
         cause = {"group": "절규 못 끊음", "code": "CRY_MISS", "confidence": "verified",
                  "label": (f"고통스러운 절규 {_cry_root['n']}번 못 끊음 {mmss(_cry_root['sec'])} → 붕괴 {top} {n}명 ({mmss(col_start)})"
-                           + (f" · 그 전에 살무사 {mmss(_v['sec'])}" if _v else "")),
+                           + (f" · 그 전에 살무사 {mmss(_v['sec'])}" if _v else "")
+                           + (f" · 그 전에 유체 산성 배출 {', '.join(mmss(a['sec']) for a in _ac[:3])}" if _ac else "")),
                  "next": NEXT["anguished_cry"]}
     elif tank_chain:
         top_txt = ""
@@ -2208,7 +2239,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         cause["next"] = NEXT["heart1_dps"]
     elif mythic and duration >= TIME_LIMIT_SEC:
         cause = {"group": "시간 초과(딜 부족)", "code": "TIME_LIMIT", "confidence": "likely",
-                 "label": f"{mmss(duration)} 전멸 · 다른 공대 킬은 전부 9:50~10:02 → 시간 안에 못 잡음 (딜 부족)"}
+                 "label": f"{mmss(duration)} 전멸 · 신화 킬은 {KILL_TIME_MYTHIC} → 시간 안에 못 잡음 (딜 부족)"}
         cause["next"] = "3심장(9:43) 전에 보스를 더 깎아야 합니다: 1심장 66%·2심장 40%를 먼저 확인하고, 3심장에 블러드·물약."
     elif len(hearts) >= KILL_HEARTS_MYTHIC and diff == 16:
         cause = {"group": "3심장 후 마무리 실패", "code": "LATE_DPS", "confidence": "unknown",
@@ -2391,7 +2422,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if ref is not None:
             bits.append(f"같은 시각 다른 공대 전멸 HP 중앙 {ref:.0f}% (우리 {end_hp - ref:+.0f}%p)")
     if result != "kill" and hearts and mythic:
-        bits.append(f"다른 공대 킬은 {KILL_TIME_MYTHIC}")
+        bits.append(f"신화 킬 참고 {KILL_TIME_MYTHIC}")
     if result == "kill" and proj:
         bits.append(proj)
     if hearts and not bits:

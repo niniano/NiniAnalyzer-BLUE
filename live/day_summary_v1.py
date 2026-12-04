@@ -364,9 +364,10 @@ def _coiled(fs, wipes, summary, todo):
         avg = statistics.mean(sw)
         ok = avg <= REF_P1_SWITCH[1] + 3
         summary.append(f"1페 전환 평균 {mmss(avg)} (다른 공대 킬 {mmss(REF_P1_SWITCH[0])}~{mmss(REF_P1_SWITCH[1])})"
-                       + (" → 1페 딜 부족 아님" if ok else " → 1페 딜이 늦음"))
+                       + (" → 1페 딜 부족 아님" if ok else " → 다른 공대보다 늦음 (쿨기 맞추려고 일부러 딜컷하면 정상)"))
+        # 1.0.34: 쿨기 맞추려고 일부러 딜컷하는 공대가 있음 → 늦은 전환만으로 딜 부족이라 하지 않음
         if not ok:
-            todo.append(f"1페 딜: 전환이 평균 {mmss(avg)} 로 다른 공대보다 늦어요 · 쿨기 타이밍 확인")
+            todo.append(f"1페 전환: 평균 {mmss(avg)} 로 다른 공대보다 늦어요 · 계획된 딜컷이 아니면 1페 딜·쿨기 타이밍 확인")
     soak = Counter()
     for f in fs:
         soak.update(f.get("p1Soak") or {})
