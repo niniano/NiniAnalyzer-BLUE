@@ -67,7 +67,7 @@ class BigEggPlan(unittest.TestCase):
 class KillReference(unittest.TestCase):
     def test_kill_time(self):
         self.assertEqual(U.KILL_TIME_MYTHIC, "9:23~10:02 처치")
-        self.assertEqual(U.VERSION.split()[0], "ULATEK-CONCLUSION-V3.1")
+        self.assertTrue(U.VERSION.startswith("ULATEK-CONCLUSION-V3."))
 
 
 if __name__ == "__main__":

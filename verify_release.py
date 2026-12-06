@@ -472,4 +472,6 @@ assert (ROOT/'qa/test_public_1_0_34_doomscale_tank.py').is_file()
 assert 'ACID_HIT_GAP = 4.0' in _u34 and 'def acid_events' in _u34 and 'BIG_EGG_PLAN_GRACE = 2.0' in _u34 and 'KILL_TIME_MYTHIC = "9:23~10:02 처치"' in _u34, '1.0.34: acid off-range · big egg plan · kill ref'
 assert '1페 딜이 늦음' not in _d34, '1.0.34: coiled p1 switch wording'
 assert (ROOT/'qa/test_public_1_0_34_acid_offrange.py').is_file()
-print('1.0.34 GATE PASS — coiled bomb isolation 10s · ulatek doomscale tank first · acid off-range · big egg plan · kill ref')
+assert 'TAIL_NPC = "-259555-"' in _u34 and 'CRY_DEATHS_MIN = 3' in _u34 and 'float(reset_at) >= TIME_LIMIT_SEC - 8.0' in _u34 and '_lk_t >= _h2s' in _u34, '1.0.34: tail melee · cry · time limit'
+assert (ROOT/'qa/test_public_1_0_34_tail_cry_timelimit.py').is_file()
+print('1.0.34 GATE PASS — coiled bomb isolation 10s · ulatek doomscale tank first · acid off-range · big egg plan · kill ref · tail melee · cry · time limit')

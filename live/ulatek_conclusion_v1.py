@@ -23,7 +23,7 @@ from pathlib import Path
 
 from live import raid_plans as RP
 
-VERSION = "ULATEK-CONCLUSION-V3.1"   # 1.0.34 로그 거리 밖 유체 산성 배출도 공대 피해로 셈 · 큰 알 늦음은 공대 계획 들기 시각 기준 · 절규 앞 산성 배출 표시 · 킬 참고 9:23~10:02 · 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
+VERSION = "ULATEK-CONCLUSION-V3.2"   # 1.0.34 꼬리(선혈 방울꼬리) 평타 사망은 「꼬리 평타 · 탱이 꼬리에 없음」 · 시간 한계 전멸은 시간 초과 · 2심장 뒤 리셋은 1심장 미달 탓 안 함 · 놓친 절규 뒤 6초 안 3명 사망이면 절규 뿌리 · 로그 거리 밖 유체 산성 배출도 공대 피해로 셈 · 큰 알 늦음은 공대 계획 들기 시각 기준 · 절규 앞 산성 배출 표시 · 킬 참고 9:23~10:02 · 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
 UNCHECKED_RAGE = 1301007
@@ -1378,6 +1378,21 @@ def egg_viper_notes(vr: dict | None, limit: int = 6, names: bool = True) -> list
     return out
 
 
+CRY_DEATH_SEC = 6.0     # 1.0.34 놓친 절규 뒤 이 시간 안 사망
+CRY_DEATHS_MIN = 3      #        이만큼 죽으면 절규가 뿌리
+CRY_BEFORE_COLLAPSE_SEC = 30.0   # 1.0.34 붕괴보다 이만큼 앞의 놓친 절규까지 봄
+TAIL_NPC = "-259555-"   # 1.0.34 선혈 방울꼬리 (꼬리 · 평타) — 2:05 탱이 꼬리에 늦으면 가까운 사람을 침 (실제 로그)
+
+
+def _death_spell_txt(d: dict) -> str:
+    """사망 마지막 피해 이름 · 꼬리 평타면 「꼬리 평타 · 탱이 꼬리에 없음」 (1.0.34)."""
+    lh = d.get("lastHit") or {}
+    sp = str(lh.get("spellName") or "")
+    if TAIL_NPC in str(lh.get("sourceGUID") or "") and (sp in ("근접 공격", "근접공격", "") or str(lh.get("event") or "").startswith("SWING")):
+        return "꼬리 평타 · 탱이 꼬리에 없음"
+    return sp
+
+
 def _trigger_txt(c: dict) -> str:
     if c.get("trigger") in ("break", "drop") and c.get("diedHolding"):   # 1.0.24 알 든 채 사망
         d0 = c["diedHolding"][0]
@@ -1707,7 +1722,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         _stage = stage_at(duration - 0.5, hearts, p3)
         _cut = hearts and not _heart_done(hearts[-1])
         reach = (f"{_stage}{' 도중' if _cut else ''}" + ("" if _stage == f"{len(hearts)}심장" else f" · {len(hearts)}심장")
-                 + f" · {mmss(duration)} 전멸" + (f" · 보스 HP {end_hp:.1f}%" if end_hp is not None else ""))
+                 + f" · {mmss(duration)} 전멸" + (f" · 보스 HP {end_hp:.2f}%" if end_hp is not None and 0 < float(end_hp) < 1.0   # 1.0.34 0.02% 를 0.0% 로 안 보이게
+                                                 else f" · 보스 HP {end_hp:.1f}%" if end_hp is not None else ""))
 
     # 공략 기준선 (신화)
     h1 = next((h for h in hearts if h.get("index") == 1), None)
@@ -1754,7 +1770,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     for _c in (vr or {}).get("clusters") or []:   # 1.0.24 알 깨짐 = 알 든 사람이 죽어서인지
         if _c.get("trigger") in ("break", "drop") and _c.get("triggerSec") is not None:
             _dh = [{"name": short(d.get("name")), "sec": float(d.get("sec") or 0),
-                    "spell": str((d.get("lastHit") or {}).get("spellName") or "")}
+                    "spell": _death_spell_txt(d)}
                    for d in deaths if short(d.get("name")) in _c["names"]
                    and abs(float(d.get("sec") or 0) - float(_c["triggerSec"])) <= 0.5]
             if _dh:
@@ -1799,7 +1815,18 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if _miss:   # 1.0.32 같은 짤에서 붕괴 뒤에 끝난 놓침도 셈
             _m0 = float(_miss[0]["sec"])
             _miss = [m for m in (_cr0.get("misses") or []) if _m0 <= float(m["sec"]) <= _m0 + 6.0]
-        if _miss and _cs and max(_cs.items(), key=lambda kv: kv[1])[0] == "고통스러운 절규":
+        # 1.0.34 붕괴 맨 위 기술이 절규가 아니어도 (심장 「구속된 자의 격노」 4초 맥박 · 떨어지는 파편 · 증기로 마무리)
+        #   놓친 절규가 끝난 뒤 6초 안에 3명 넘게 죽었으면 절규가 뿌리 · 붕괴 30초 앞까지 봄
+        def _dead_after(t0):
+            return [d for d in deaths if float(t0) <= float(d.get("sec") or 0) <= float(t0) + CRY_DEATH_SEC]
+        _cry_dead = _dead_after(_miss[0]["sec"]) if _miss else []
+        if not (_miss and len(_cry_dead) >= CRY_DEATHS_MIN):
+            for m in (_cr0.get("misses") or []):
+                if float(_col0) - CRY_BEFORE_COLLAPSE_SEC <= float(m["sec"]) < float(_col0) - 5.0 and len(_dead_after(m["sec"])) >= CRY_DEATHS_MIN:
+                    _miss = [x for x in (_cr0.get("misses") or []) if float(m["sec"]) <= float(x["sec"]) <= float(m["sec"]) + 6.0]
+                    _cry_dead = _dead_after(m["sec"])
+                    break
+        if _miss and ((_cs and max(_cs.items(), key=lambda kv: kv[1])[0] == "고통스러운 절규") or len(_cry_dead) >= CRY_DEATHS_MIN):
             _cry_root = {"sec": float(_miss[0]["sec"]), "n": len(_miss), "nth": [m.get("nth") for m in _miss],
                          "viper": vchain}
             vchain = None
@@ -1840,7 +1867,10 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                     if r["name"] in _rs["names"] and float(r["sec"]) <= float(_rs["sec"]) + LAKE_RESET_SPAN:
                         r["reset"] = True
             # 1.0.22 똥물은 결과: 1심장 미달이면 그 앞(살무사가 딜을 먹었나)을 뿌리로
-            if h1_short and h1:
+            # 1.0.34 2심장까지 간 뒤의 똥물 · 리셋은 1심장 미달 탓이 아님 (실제 로그: 10:02 · 5:24 리셋)
+            _h2s = float(h2["startSec"]) if h2 and h2.get("startSec") is not None else None
+            _lk_t = float(lake_chain.get("resetSec") or lake_chain["sec"])
+            if h1_short and h1 and not (_h2s is not None and _lk_t >= _h2s):
                 h1a = float(h1.get("startSec") or 0)
                 h1b = float(h1.get("endSec") or h1a)
                 lake_chain["h1"] = h1_hp
@@ -2255,7 +2285,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         cause = {"group": "원인 미확정", "code": "UNKNOWN", "confidence": "unknown",
                  "label": f"{len(hearts)}심장 · {mmss(duration)} 전멸 · 확정 실패 없음"}
         cause["next"] = pre_collapse_txt(deaths, col_start if col_start is not None else duration) or "붕괴 직전 10초를 직접 확인하세요."
-    if reset_at is not None and result != "kill" and not (tank_chain or fang_chain or roar_chain or vchain or lake_chain or pus_chain):
+    if reset_at is not None and result != "kill" and not (tank_chain or fang_chain or roar_chain or vchain or lake_chain or pus_chain
+                                                          or (_cry_root and float(_cry_root["sec"]) < float(reset_at))):   # 1.0.34 절규가 리셋보다 먼저면 절규가 뿌리
         # 1.0.30 리셋 (일부러 똥물) · 뿌리는 리셋 전에서
         pre = [d for d in deaths if float(d.get("sec") or 0) < reset_at - 0.5]
         def _sp_of(d):
@@ -2390,6 +2421,19 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 first = (f"{stage_at(s0['sec'], hearts, p3)} {mmss(s0['sec'])} 사이페 똬리 {s0['no']}타 조원 "
                          f"{len(s0['missing'])}명 안 들어감 ({' '.join(s0['missing'][:5])}) [{CONF[cause['confidence']]}]")
                 first_kind = "coil_short"
+    # 1.0.34 시간 한계까지 버틴 전멸 = 시간 초과 (실제 로그: 10:11 전멸 · 보스 HP 0.02% · 10:02 공대 전체 똥물)
+    #   리셋 · 리셋 전 사망 · 똥물로 적지 않음 (그 똥물은 시간 한계에서 일어난 일)
+    if (mythic and result != "kill" and duration >= TIME_LIMIT_SEC
+            and str(cause.get("code") or "") in RESET_ROOT_CODES | {"LAKE_FALL_RESET", "PRE_RESET_DEATHS", "VENOM_LAKE"}
+            and (reset_at is None or float(reset_at) >= TIME_LIMIT_SEC - 8.0)):
+        _hp_txt = (f" · 보스 HP {float(end_hp):.2f}%" if end_hp is not None and float(end_hp) < 1.0
+                   else f" · 보스 HP {float(end_hp):.1f}%" if end_hp is not None else "")
+        cause = {"group": "시간 초과(딜 부족)", "code": "TIME_LIMIT", "confidence": "likely",
+                 "label": f"{mmss(duration)} 전멸{_hp_txt} · 신화 킬은 {KILL_TIME_MYTHIC} → 시간 안에 못 잡음 (딜 부족)",
+                 "next": "3심장(9:43) 전에 보스를 더 깎아야 합니다: 1심장 66%·2심장 40%를 먼저 확인하고, 3심장에 블러드·물약.",
+                 "chainDone": True}
+        first = f"시간 한계 {mmss(duration)}{_hp_txt} [추정]"
+        first_kind = None
     if col_start is not None and not cause.get("chainDone") and cause.get("code") not in ("LAKE_RESET", "LAKE_FALL_RESET", "PRE_RESET_DEATHS", "COIL_SHORT"):
         before = [d for d in deaths if float(d.get("sec") or 0) < float(col_start)]
         if before:
