@@ -95,9 +95,14 @@ class CalendarWindow:
         w.minsize(560, 600)
         self.win = w
         pad = {"padx": 16}
+        # 1.0.35: 본 화면과 같은 글꼴 (펴진고딕 · 페이퍼로지) · 예전엔 Segoe UI 라 한글이 다른 글꼴로 나옴
+        try:
+            body, title = T.resolve_families(w)
+        except Exception:
+            body, title = FONT, FONT
 
         def label(parent, text, size=10, fg=T.TEXT, bold=False):
-            return tk.Label(parent, text=text, bg=T.PAGE_BG, fg=fg, font=(FONT, size, "bold" if bold else "normal"),
+            return tk.Label(parent, text=text, bg=T.PAGE_BG, fg=fg, font=(title if bold else body, size, "bold" if bold else "normal"),
                             justify="left", anchor="w", wraplength=600)
 
         label(w, "WoW 달력 초대 → 구글 캘린더", 14, bold=True).pack(fill="x", pady=(14, 2), **pad)
@@ -111,26 +116,26 @@ class CalendarWindow:
         label(box1, "1. NiniTools 달력 기록", 11, T.ORANGE, True).pack(fill="x")
         self.sv_var = tk.StringVar()
         self.sum_var = tk.StringVar()
-        tk.Label(box1, textvariable=self.sv_var, bg=T.PAGE_BG, fg=T.MUTED, font=(FONT, 9), anchor="w", justify="left", wraplength=600).pack(fill="x")
-        tk.Label(box1, textvariable=self.sum_var, bg=T.PAGE_BG, fg=T.TEXT, font=(FONT, 10), anchor="w", justify="left", wraplength=600).pack(fill="x", pady=(2, 0))
+        tk.Label(box1, textvariable=self.sv_var, bg=T.PAGE_BG, fg=T.MUTED, font=(body, 9), anchor="w", justify="left", wraplength=600).pack(fill="x")
+        tk.Label(box1, textvariable=self.sum_var, bg=T.PAGE_BG, fg=T.TEXT, font=(body, 10), anchor="w", justify="left", wraplength=600).pack(fill="x", pady=(2, 0))
         row = tk.Frame(box1, bg=T.PAGE_BG)
         row.pack(fill="x", pady=(6, 0))
-        RoundButton(row, text="파일 직접 고르기", command=self.pick_sv, font=(FONT, 9), outer=T.PAGE_BG, pady=4).pack(side="left")
-        RoundButton(row, text="자동으로 찾기", command=self.auto_sv, font=(FONT, 9), outer=T.PAGE_BG, pady=4).pack(side="left", padx=(6, 0))
+        RoundButton(row, text="파일 직접 고르기", command=self.pick_sv, font=(body, 9), outer=T.PAGE_BG, pady=4).pack(side="left")
+        RoundButton(row, text="자동으로 찾기", command=self.auto_sv, font=(body, 9), outer=T.PAGE_BG, pady=4).pack(side="left", padx=(6, 0))
 
         # 2) 구글 연결
         box2 = tk.Frame(w, bg=T.PAGE_BG)
         box2.pack(fill="x", pady=(14, 0), **pad)
         label(box2, "2. 구글 캘린더 (기본)", 11, T.ORANGE, True).pack(fill="x")
         self.g_var = tk.StringVar()
-        tk.Label(box2, textvariable=self.g_var, bg=T.PAGE_BG, fg=T.TEXT, font=(FONT, 10), anchor="w", justify="left", wraplength=600).pack(fill="x")
+        tk.Label(box2, textvariable=self.g_var, bg=T.PAGE_BG, fg=T.TEXT, font=(body, 10), anchor="w", justify="left", wraplength=600).pack(fill="x")
         row2 = tk.Frame(box2, bg=T.PAGE_BG)
         row2.pack(fill="x", pady=(6, 0))
-        self.connect_btn = RoundButton(row2, text="구글 연결", command=self.connect, font=(FONT, 10), outer=T.PAGE_BG, pady=5)
+        self.connect_btn = RoundButton(row2, text="구글 연결", command=self.connect, font=(body, 10), outer=T.PAGE_BG, pady=5)
         self.connect_btn.pack(side="left")
-        self.sync_btn = RoundButton(row2, text="지금 동기화", kind="accent", command=self.sync_now, font=(FONT, 10), outer=T.PAGE_BG, pady=5)
+        self.sync_btn = RoundButton(row2, text="지금 동기화", kind="accent", command=self.sync_now, font=(body, 10), outer=T.PAGE_BG, pady=5)
         self.sync_btn.pack(side="left", padx=(6, 0))
-        RoundButton(row2, text="구글 캘린더 열기", command=lambda: webbrowser.open("https://calendar.google.com/"), font=(FONT, 9), outer=T.PAGE_BG, pady=5).pack(side="left", padx=(6, 0))
+        RoundButton(row2, text="구글 캘린더 열기", command=lambda: webbrowser.open("https://calendar.google.com/"), font=(body, 9), outer=T.PAGE_BG, pady=5).pack(side="left", padx=(6, 0))
 
         # 3) 설정
         box3 = tk.Frame(w, bg=T.PAGE_BG)
@@ -148,13 +153,13 @@ class CalendarWindow:
                           ("길드 공지도 올리기", self.v_ann)):
             tk.Checkbutton(box3, text=text, variable=var, command=self.save_settings, bg=T.PAGE_BG, fg=T.TEXT,
                            selectcolor=T.CARD_BG, activebackground=T.PAGE_BG, activeforeground=T.TEXT,
-                           font=(FONT, 10), anchor="w", highlightthickness=0, bd=0).pack(fill="x")
+                           font=(body, 10), anchor="w", highlightthickness=0, bd=0).pack(fill="x")
         row3 = tk.Frame(box3, bg=T.PAGE_BG)
         row3.pack(fill="x", pady=(4, 0))
         self.v_dur = tk.IntVar(value=int(self.cfg.get("duration_min") or 180))
         self.v_rem = tk.IntVar(value=int(self.cfg.get("reminder_min") or 0))
         for text, var, lo, hi, step in (("일정 길이(분)", self.v_dur, 30, 600, 30), ("알림(분 전, 0=없음)", self.v_rem, 0, 240, 5)):
-            tk.Label(row3, text=text, bg=T.PAGE_BG, fg=T.TEXT, font=(FONT, 10)).pack(side="left")
+            tk.Label(row3, text=text, bg=T.PAGE_BG, fg=T.TEXT, font=(body, 10)).pack(side="left")
             sp = tk.Spinbox(row3, from_=lo, to=hi, increment=step, textvariable=var, width=5, command=self.save_settings,
                             bg=T.CARD_BG, fg=T.TEXT, buttonbackground=T.CARD_BG, insertbackground=T.TEXT, relief="flat")
             sp.bind("<FocusOut>", lambda _e: self.save_settings())
@@ -166,10 +171,10 @@ class CalendarWindow:
         label(box4, "보조: .ics 파일로 내보내기", 11, T.ORANGE, True).pack(fill="x")
         label(box4, "구글 연결 없이 쓰는 방법입니다. 구글 캘린더 → 설정 → 가져오기/내보내기 → 가져오기. "
                     "자동으로 바뀌지 않으니 응답이 바뀌면 다시 내보내 가져오세요.", 9, T.MUTED).pack(fill="x")
-        RoundButton(box4, text=".ics 파일로 내보내기", command=self.export_ics, font=(FONT, 10), outer=T.PAGE_BG, pady=5).pack(anchor="w", pady=(6, 0))
+        RoundButton(box4, text=".ics 파일로 내보내기", command=self.export_ics, font=(body, 10), outer=T.PAGE_BG, pady=5).pack(anchor="w", pady=(6, 0))
 
         self.result_var = tk.StringVar()
-        tk.Label(w, textvariable=self.result_var, bg=T.PAGE_BG, fg=T.GREEN, font=(FONT, 10), anchor="w", justify="left", wraplength=600).pack(fill="x", pady=(14, 8), **pad)
+        tk.Label(w, textvariable=self.result_var, bg=T.PAGE_BG, fg=T.GREEN, font=(body, 10), anchor="w", justify="left", wraplength=600).pack(fill="x", pady=(14, 8), **pad)
         self.refresh()
 
     # ── 상태 ──────────────────────────────────────────
