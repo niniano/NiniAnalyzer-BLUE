@@ -46,7 +46,7 @@ def clear(path=None) -> None:
     RP.save({"plans": []}, path or plan_file())
 
 
-SOUTH_SHORT = {   # 1.0.35: 라디오 줄은 짧게 · 자세한 설명은 아래 흐린 글로 (긴 한 줄이 창 밖으로 잘리던 것)
+SOUTH_SHORT = {   # 1.1.0: 라디오 줄은 짧게 · 자세한 설명은 아래 흐린 글로 (긴 한 줄이 창 밖으로 잘리던 것)
     "shield_first": "1번 · 보호막 알 먼저",
     "big_first": "2번 · 큰 알 먼저",
 }
@@ -88,7 +88,7 @@ class PlanWindow:
         self.v_south = tk.StringVar(value=cur["south"])
 
         def entry(parent, var, width):
-            # 1.0.35: 기본 tk 입력칸(밝은 바탕)이 어두운 화면에서 튀던 것 → 카드색 바탕 · 얇은 테두리 · 누르면 주황 테두리
+            # 1.1.0: 기본 tk 입력칸(밝은 바탕)이 어두운 화면에서 튀던 것 → 카드색 바탕 · 얇은 테두리 · 누르면 주황 테두리
             return tk.Entry(parent, textvariable=var, width=width, font=(body, 10), bg=T.CARD_BG, fg=T.TEXT,
                             insertbackground=T.TEXT, disabledbackground=T.PANEL_BG, relief="flat", bd=0,
                             highlightthickness=1, highlightbackground=T.CARD_BORDER, highlightcolor=T.ORANGE)
@@ -119,7 +119,7 @@ class PlanWindow:
             tk.Radiobutton(south, text=short, value=value, variable=self.v_south, bg=T.PAGE_BG, fg=T.TEXT,
                            selectcolor=T.CARD_BG, activebackground=T.PAGE_BG, activeforeground=T.TEXT,
                            highlightthickness=0, bd=0, font=(body, 10), anchor="w",
-                           tristatevalue="__none__").pack(fill="x", pady=(4, 0))   # 1.0.35: 기본 tristate 값이 "" 라 「정하지 않음」 일 때 세 개가 다 찍혀 보이던 것
+                           tristatevalue="__none__").pack(fill="x", pady=(4, 0))   # 1.1.0: 기본 tristate 값이 "" 라 「정하지 않음」 일 때 세 개가 다 찍혀 보이던 것
             if value:
                 label(south, RP.SOUTH_DESC[value], 9, T.MUTED, indent=26).pack(fill="x", padx=(26, 0))
 

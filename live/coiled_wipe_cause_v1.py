@@ -20,7 +20,7 @@ from collections import Counter
 import re
 from pathlib import Path
 
-VERSION = "COILED-WIPE-CAUSE-V3.8"
+VERSION = "COILED-WIPE-CAUSE-V3.9"   # 1.1.0 사이페 영혼 말소 메모 (최고 중첩 · 영혼 말소 사망 · 많이 맞은 사람)
 BOSS_NPC = "-257911-"
 # V3.5: P2부터는 줄잔(257911)이 죽고 사술 군주 말라크라스(259854)가 보스. 사이페에 체력이 다시 차고 막페에서 깎인다.
 MALACRASS_NPC = "-259854-"
@@ -144,7 +144,7 @@ def _ts_sec_fast(ts: str, start, start_day, start_us) -> float | None:
 def scan_raw(raw_path, start_ts: str) -> dict:
     """raw에서 보스 HP와 단두대 대상·생존기만 뽑는다 (해당 줄만 해석)."""
     out = {"hp": [], "hp2": [], "rez": [], "guillotines": [], "immunity": [], "guillotineHits": [], "wail": [],
-           "petOwner": {}, "discovery": [], "available": False}
+           "petOwner": {}, "discovery": [], "erasure": [], "erasureDmg": {}, "available": False}
     if not raw_path:
         return out
     p = Path(raw_path)
@@ -174,6 +174,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
     # GOLD V5.2.2 속도 (V3.7에 맞춤): 아래 조건에 걸릴 수 있는 줄만 남기는 한 번짜리 거르개 (결과는 예전과 같다)
     prefilter = re.compile(b"|".join(re.escape(t) for t in (
         (BOSS_NPC.encode(), WAIL_TOKEN, b"SPELL_CAST_SUCCESS,Pet-", b"SPELL_SUMMON,Player-", mal_token, b"SPELL_RESURRECT,")
+        + ERASURE_TOKENS
         + g_tokens + h_tokens + imm_tokens + tuple(DISCOVERY_TOKENS))))
     start_day = (start.year, start.month, start.day)
     start_us = ((start.hour * 3600 + start.minute * 60 + start.second) * 1_000_000 + start.microsecond)
@@ -191,7 +192,8 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             is_disc = any(tok in raw for tok in DISCOVERY_TOKENS)
             is_mal = mal_token in raw
             is_rez = b"SPELL_RESURRECT," in raw
-            if not (is_boss or is_g or is_imm or is_wail or is_pet or is_disc or is_h3 or is_mal or is_rez):
+            is_er = any(t in raw for t in ERASURE_TOKENS)
+            if not (is_boss or is_g or is_imm or is_wail or is_pet or is_disc or is_h3 or is_mal or is_rez or is_er):
                 continue
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             head, _, payload = line.partition("  ")
@@ -200,7 +202,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             sec = _ts_sec_fast(head, start, start_day, start_us)
             if sec is None:
                 continue
-            others = is_g or is_imm or is_wail or is_pet or is_disc or is_h3 or is_rez
+            others = is_g or is_imm or is_wail or is_pet or is_disc or is_h3 or is_rez or is_er
             if (is_boss and not is_mal and not others and sec - last_hp_sec < 0.5
                     and not any(t in raw for t in hit_tokens)):
                 continue  # 보스 줄이지만 HP 0.5초 간격 전이고 단두대 피격도 아님 → 해석할 필요 없음
@@ -220,6 +222,19 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                         and not f[1].startswith(("Player-", "Pet-"))):
                     out["discovery"].append({"sec": round(sec, 3), "event": ev, "spellID": sid, "name": f[10],
                                              "target": short(f[6]), "source": short(f[2])})
+            if is_er and len(f) > 9 and f[5].startswith("Player-"):
+                # 1.1.0 사이페 영혼 말소: 공대 전원이 같이 쌓는 중첩 · 한 대 피해가 중첩마다 커짐
+                if f[9] == str(SPIRIT_ERASURE) and ev in ("SPELL_AURA_APPLIED", "SPELL_AURA_APPLIED_DOSE",
+                                                          "SPELL_AURA_REMOVED_DOSE", "SPELL_AURA_REMOVED"):
+                    stack = 1 if ev == "SPELL_AURA_APPLIED" else 0 if ev == "SPELL_AURA_REMOVED" else safe_int(f[13] if len(f) > 13 else 0)
+                    out["erasure"].append((round(sec, 3), short(f[6]), stack))
+                    continue
+                if f[9] == str(SOUL_ERASURE) and ev == "SPELL_DAMAGE" and len(f) > 31:
+                    row = out["erasureDmg"].setdefault(short(f[6]), [0, 0, 0])
+                    row[0] += safe_int(f[31])
+                    row[1] = max(row[1], safe_int(f[15]))
+                    row[2] += 1
+                    continue
             if is_rez and ev == "SPELL_RESURRECT" and len(f) > 6:
                 out["rez"].append({"sec": round(sec, 3), "target": short(f[6])})
                 continue
@@ -303,6 +318,13 @@ REF_SOUL_KILL_TXT = "4:51~5:31"
 UNNERVING_FIXATION = 1285911    # 섬뜩한 집착 = 유령 주시 (WCL 이벤트로 확인)
 SPIRIT_ERASURE = 1300665        # 영혼 말소 디버프 (사이페 직후)   # 10/14 너프 후 다른 공대 신화 킬 8개 (WCL 2026-10-14~21)
 SOUL_ERASURE = 1287722
+# 1.1.0 사이페 영혼 말소 (10중 넘으면 위험) · 신화 사이페 20여 판 실측:
+#  · 디버프 중첩은 공대 20명이 같은 순간 같은 수 (막은 사람만 쌓이는 게 아님) · 쌓이다 1~2초 끊기면 다 같이 0
+#  · 영혼 말소 한 대(흡수 포함) 0중 약 12만 → 4중 약 21만 → 8중 약 29만 → 9중 약 33만 · 한 번에 약 3대 → 9~10중이면 한 번에 최대 생명력 가까이
+#  · 킬한 판에서도 10중까지 간 적 있음 (사망 없음) · 사망은 중첩 꼭대기(6~8중)에서 생존기 없는 사람
+ERASURE_TOKENS = (f",{SPIRIT_ERASURE},".encode(), f",{SOUL_ERASURE},".encode())
+ERASURE_DANGER = 7          # 이 중첩부터는 생존기 미리
+ERASURE_HIT_TXT = "한 대 0중 약 12만 → 8중 약 29만"
 DISCOVERY_NAMES = ("단두대", "처형")
 DISCOVERY_TOKENS = tuple(n.encode() for n in DISCOVERY_NAMES)
 DISCOVERY_EVENTS = {"SPELL_CAST_START", "SPELL_CAST_SUCCESS", "SPELL_AURA_APPLIED", "SPELL_DAMAGE", "SPELL_MISSED"}
@@ -1173,6 +1195,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         "rosterNames": sorted({short(r.get("name")) for r in ((facts or {}).get("roster") or [])}),
         "discoveryLines": discovery_lines(raw, (obs.get("phase2") or {}).get("endSec")),
         "shieldLines": shield_lines(obs, (obs.get("phase2") or {}).get("endSec")),
+        "notes": erasure_lines(raw, deaths),   # 1.1.0 결론 5줄 아래 메모 칸
+        "erasure": erasure_summary(raw, deaths),
         "shieldCycles": [{k: c.get(k) for k in ("index", "status", "startSec", "breakSec", "breakDurationSec",
                                                 "remainingPct", "absorbedPerSec", "initialAbsorb")}
                          for c in (obs.get("shieldCycles") or [])],
@@ -1322,6 +1346,64 @@ def discovery_lines(raw: dict, after_sec) -> list[str]:
         out.append(f"{mmss(g['first'])} {name} {sid} {ev} ×{g['n']}"
                    + (f" · 대상 {len(tg)}명: {', '.join(tg[:6])}{' 외' if len(tg) > 6 else ''}" if tg else ""))
     return out[:12]
+
+
+def erasure_summary(raw: dict, deaths: list) -> dict | None:
+    """1.1.0 사이페 영혼 말소: 공대 최고 중첩 · 그 시각 · 영혼 말소로 죽은 사람(그때 중첩) · 최대 생명력 대비 많이 맞은 사람."""
+    ev = (raw or {}).get("erasure") or []
+    if not ev:
+        return None
+    cur = {}
+    best, best_sec = 0, None
+    hist = {}
+    for sec, name, stack in ev:
+        cur[name] = stack
+        hist.setdefault(name, []).append((sec, stack))
+        top = max(cur.values()) if cur else 0
+        if top > best:
+            best, best_sec = top, sec
+    start, end = ev[0][0], ev[-1][0]
+
+    def stack_before(name, sec):
+        val = 0
+        for t, st in hist.get(name, []):
+            if t > sec + 0.05:
+                break
+            if st > 0 or sec - t > 1.5:
+                val = st
+        return val
+
+    died = []
+    for d in deaths or []:
+        sec = float(d.get("sec") or 0)
+        sid, sname = _death_spell(d)
+        if not (start - 2 <= sec <= end + 3):
+            continue
+        if sid == SOUL_ERASURE or "영혼 말소" in sname:
+            died.append({"name": short(d.get("name")), "sec": sec, "stack": stack_before(short(d.get("name")), sec)})
+    dmg = (raw or {}).get("erasureDmg") or {}
+    heavy = sorted(((n, round(100 * v[0] / v[1])) for n, v in dmg.items() if v[1] > 0), key=lambda x: -x[1])
+    return {"maxStack": best, "maxSec": best_sec, "startSec": start, "endSec": end, "deaths": died, "heavy": heavy[:3]}
+
+
+def erasure_lines(raw: dict, deaths: list) -> list[str]:
+    s = erasure_summary(raw, deaths)
+    if not s:
+        return []
+    head = f"사이페 영혼 말소: 최고 {s['maxStack']}중 ({mmss(s['maxSec'])}) · 공대 전원이 같이 쌓음 · {ERASURE_HIT_TXT}"
+    if s["deaths"]:
+        shown = s["deaths"][:4]
+        head += f" · 영혼 말소 사망 {len(s['deaths'])}명: " + ", ".join(
+            f"{d['name']} {mmss(d['sec'])}" + (f"({d['stack']}중)" if d["stack"] else "") for d in shown)
+        if len(s["deaths"]) > len(shown):
+            head += f" 외 {len(s['deaths']) - len(shown)}명"
+    out = [head]
+    if s["deaths"] or s["maxStack"] >= ERASURE_DANGER:
+        tail = f"{ERASURE_DANGER}중 넘어가면 생존기 · 보호막 미리 (중첩 꼭대기 바로 앞이 제일 셈)"
+        if s["heavy"]:
+            tail += " · 최대 생명력 대비 많이 맞은 사람 " + ", ".join(f"{n} {p}%" for n, p in s["heavy"])
+        out.append(tail)
+    return out
 
 
 def guillotine_lines(raw: dict) -> list[str]:

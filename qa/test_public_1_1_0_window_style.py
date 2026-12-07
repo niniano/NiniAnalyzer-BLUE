@@ -1,4 +1,4 @@
-"""1.0.35 「공대 계획」 · 「WoW 달력」 창 모양 — 실제 창을 띄워 확인 (Xvfb)."""
+"""1.1.0 「공대 계획」 · 「WoW 달력」 창 모양 — 실제 창을 띄워 확인 (Xvfb)."""
 import os
 import sys
 import tempfile

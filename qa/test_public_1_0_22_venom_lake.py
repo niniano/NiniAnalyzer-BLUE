@@ -53,7 +53,7 @@ class Lake(unittest.TestCase):
     def test_brood_tank_and_version(self):
         self.assertTrue(U.DEATH_WINDOWS["brood"][1].startswith("탱: "))
         self.assertIn("venom_lake", U.NEXT)
-        self.assertRegex((ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8"), r'PUBLIC_APP_VERSION = "1\.0\.\d+"')
+        self.assertRegex((ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8"), r'PUBLIC_APP_VERSION = "1\.\d+\.\d+"')
 
 
 class ViperHeart(unittest.TestCase):

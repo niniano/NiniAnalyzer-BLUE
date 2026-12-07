@@ -121,7 +121,7 @@ class BuildDomeAndReset(unittest.TestCase):
 class ReleasePins(unittest.TestCase):
     def test_version_pins(self):
         gui = (ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8")
-        self.assertRegex(gui, r'PUBLIC_APP_VERSION = "1\.0\.(3\d|[4-9]\d)"')
+        self.assertRegex(gui, r'PUBLIC_APP_VERSION = "1\.(0\.(3\d|[4-9]\d)|[1-9]\d*\.\d+)"')   # 1.1.0: 가운데 숫자가 올라가도 통과
         self.assertTrue(ds.VERSION.endswith("-DAY"))
 
 

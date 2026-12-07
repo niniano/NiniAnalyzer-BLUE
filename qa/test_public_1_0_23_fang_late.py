@@ -80,7 +80,7 @@ class FangLate(unittest.TestCase):
 class Version(unittest.TestCase):
     def test_version(self):
         gui = (ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8")
-        self.assertRegex(gui, r'PUBLIC_APP_VERSION = "1\.0\.\d+"')
+        self.assertRegex(gui, r'PUBLIC_APP_VERSION = "1\.\d+\.\d+"')
 
 
 # 1.0.23 탱 사망 → 붕괴 · 송곳니 늦게 끊음이 build 에서 뿌리로

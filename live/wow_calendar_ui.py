@@ -95,7 +95,7 @@ class CalendarWindow:
         w.minsize(560, 600)
         self.win = w
         pad = {"padx": 16}
-        # 1.0.35: 본 화면과 같은 글꼴 (펴진고딕 · 페이퍼로지) · 예전엔 Segoe UI 라 한글이 다른 글꼴로 나옴
+        # 1.1.0: 본 화면과 같은 글꼴 (펴진고딕 · 페이퍼로지) · 예전엔 Segoe UI 라 한글이 다른 글꼴로 나옴
         try:
             body, title = T.resolve_families(w)
         except Exception:
