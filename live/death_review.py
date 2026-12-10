@@ -232,7 +232,27 @@ def analyze_death(facts: dict) -> dict:
         "해당 보스 기술이 피할 수 있는 피해인지, 교란/그망 등이 유효한지는 아직 판정하지 않습니다.",
         "힐러 책임 여부를 이 단계에서 판정하지 않습니다. 회복 유입 시점과 양만 표시합니다.",
     ]
+    _add_mechanic_death_note(review)
     return review
+
+
+# 1.2.0: 생존기가 아니라 기믹 처리로만 막는 「즉사형」 마무리 피해 → 결론 밑에 무엇을 놓쳤는지 한 줄
+MECHANIC_DEATH_NOTES = {
+    1297906: ("무덤구속 시간 초과 폭발",
+              "무덤구속이 걸리면 주변에 생기는 영혼 파편 3개를 다 밟아야 풀립니다. 못 밟고 끝나면 이 폭발로 죽습니다 "
+              "(생존기로 막는 피해 아님). 밟은 파편 수 · 단두대 소킹과 겹쳤는지는 기믹 리뷰 「무덤구속」 줄에 있습니다."),
+}
+
+
+def _add_mechanic_death_note(review: dict) -> None:
+    fh = review.get("finalHit") or {}
+    try:
+        sid = int(fh.get("spellID") or 0)
+    except (TypeError, ValueError):
+        sid = 0
+    note = MECHANIC_DEATH_NOTES.get(sid)
+    if note:
+        review["mechanicDeathNote"] = {"spellID": sid, "title": note[0], "text": note[1]}
 
 
 def render_death_review_text(review: dict) -> str:
@@ -271,6 +291,9 @@ def render_death_review_text(review: dict) -> str:
     ]
     for ev in review.get("evidence") or []:
         lines.append(f"- {ev}")
+    mnote = review.get("mechanicDeathNote") or {}
+    if mnote:
+        lines.append(f"- 기믹 사망: {mnote.get('title')} · {mnote.get('text')}")
 
     fh = review.get("finalHit") or {}
     if fh:

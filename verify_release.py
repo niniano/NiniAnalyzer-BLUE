@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.1.0"' in gui
+assert 'PUBLIC_APP_VERSION = "1.2.0"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.1.0"' in iss
+assert '#define AppVersion "1.2.0"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -488,3 +488,10 @@ _c110 = (ROOT/'live/coiled_wipe_cause_v1.py').read_text(encoding='utf-8')
 assert 'def erasure_summary' in _c110 and 'ERASURE_TOKENS' in _c110 and '"notes": erasure_lines(raw, deaths)' in _c110 and 'ERASURE_DANGER = 7' in _c110, '1.1.0: coiled soul erasure note'
 assert (ROOT/'qa/test_public_1_1_0_coiled_erasure.py').is_file()
 print('1.1.0 GATE PASS — raid plan window · calendar window fonts · coiled soul erasure note')
+# 1.2.0: 똬리 무덤구속 판 전체 판정 (3페 포함) · 무덤구속 폭발 사망 메모
+_e120 = (ROOT/'live/boss_mechanics/engine.py').read_text(encoding='utf-8')
+assert 'def _coiled_gravebound_fight(' in _e120 and 'GRAVEBOUND_EXPIRE_HIT_ID = 1297906' in _e120 and 'gravebound_fight_check = _coiled_gravebound_fight_check(gravebound_fight)' in _e120, '1.2.0: coiled gravebound fight-wide check'
+assert '1297906: ("무덤구속 시간 초과 폭발"' in (ROOT/'live/death_review.py').read_text(encoding='utf-8'), '1.2.0: gravebound death note'
+assert '("1.2.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
+assert (ROOT/'qa/test_public_1_2_0_coiled_gravebound.py').is_file() and (ROOT/'README_1_2_0.md').is_file()
+print('1.2.0 GATE PASS — coiled gravebound fight-wide check · gravebound death note')

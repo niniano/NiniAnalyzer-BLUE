@@ -3282,6 +3282,87 @@ def _coiled_gravebound_outcome(key, applied: dict | None, removed: dict | None, 
     return "unknown", f"{held:.1f}초에 풀림 (파편 피해 없음)"
 
 
+GRAVEBOUND_EXPIRE_HIT_ID = 1297906   # 무덤구속이 영혼 파편을 다 못 밟은 채 끝나면 터지는 피해 (사실상 즉사)
+# 단두대 소킹 표시: 1·2페 「단두대」 디버프 1307425 · 3페 「냉혹한 단두대」 디버프 1307652 · 단두대 피해 1283594/1306604/1299296
+GUILLOTINE_SOAK_IDS = {1307425, 1307652, 1283594, 1306604, 1299296}
+
+
+def _coiled_gravebound_fight(rows: list[dict]) -> list[dict]:
+    """1.2.0: 무덤구속을 판 전체(2페 · 3페 모두)에서 한 번씩 판정.
+    2페 사이클 판정(_coiled_gravebound_states)은 암영폭탄 대상만 보므로 3페 말라크라스 앞 판정으로 걸린 무덤구속이 빠졌음.
+    한 번 걸릴 때마다: 완료 / 시간 초과 / 다른 원인 사망 + 밟은 영혼 파편 수 + 같은 시간에 단두대를 소킹했는지."""
+    apps = [x for x in _fast_rows_spell(rows, {GRAVEBOUND_DEBUFF_ID})
+            if _event_name(x) in {"applydebuff", "spell_aura_applied"}]
+    if not apps:
+        return []
+    frag_rows = _fast_rows_spell(rows, {GRAVEBOUND_FRAGMENT_DAMAGE_ID})
+    death_rows = list(_fast_rows_event(rows, {"death", "unit_died"}))
+    expire_hits = _fast_rows_spell(rows, {GRAVEBOUND_EXPIRE_HIT_ID})
+    soak_rows = _fast_rows_spell(rows, GUILLOTINE_SOAK_IDS)
+    debuff_rows = _fast_rows_spell(rows, {GRAVEBOUND_DEBUFF_ID})
+    last_sec = max((float(x.get("sec") or 0) for x in rows), default=0)
+    duration = gravebound_duration_from_rows(rows)
+    out = []
+    for a in apps:
+        key = _target_key(a)
+        a_sec = float(a.get("sec") or 0)
+        end_sec = a_sec + duration + 0.6
+        rel = [x for x in debuff_rows if _target_key(x) == key and a_sec < float(x.get("sec") or 0) <= end_sec]
+        removed = next((x for x in rel if _event_name(x) in {"removedebuff", "spell_aura_removed"}), None)
+        cut = float(removed.get("sec") or 0) if removed is not None else end_sec
+        doses = [x for x in rel if _event_name(x) in {"removedebuffstack", "spell_aura_removed_dose"}
+                 and float(x.get("sec") or 0) <= cut + 0.01]
+        outcome, note = _coiled_gravebound_outcome(key, a, removed, len(doses), frag_rows, death_rows, last_sec, duration)
+        expire_hit = next((x for x in expire_hits if _target_key(x) == key
+                           and a_sec + duration - 1.5 <= float(x.get("sec") or 0) <= end_sec + 0.5), None)
+        if expire_hit is not None:
+            outcome = "expired"
+            note = f"{float(expire_hit.get('sec') or 0) - a_sec:.1f}초에 무덤구속 폭발"
+        collected = len(doses) + (1 if outcome == "complete" else 0)
+        soak = next((x for x in soak_rows if _target_key(x) == key and a_sec <= float(x.get("sec") or 0) <= cut + 0.2), None)
+        killed = expire_hit is not None and any(
+            _target_key(d) == key and 0 <= float(d.get("sec") or 0) - float(expire_hit.get("sec") or 0) <= 1.0 for d in death_rows)
+        out.append({
+            "player": _coiled_player_name(a),
+            "appliedSec": round(a_sec, 3),
+            "removedSec": round(cut, 3) if removed is not None else None,
+            "outcome": outcome,
+            "outcomeNote": note,
+            "fragmentsCollected": min(3, collected),
+            "expireHitSec": round(float(expire_hit.get("sec") or 0), 3) if expire_hit is not None else None,
+            "killedByExpire": bool(killed),
+            "guillotineSoakSec": round(float(soak.get("sec") or 0), 3) if soak is not None else None,
+            "durationSec": duration,
+        })
+    return sorted(out, key=lambda x: (x["appliedSec"], str(x.get("player") or "")))
+
+
+def _coiled_gravebound_fight_check(entries: list[dict]) -> dict | None:
+    """판 전체 무덤구속 → 기믹 체크 한 줄. 실패(시간 초과)가 있으면 그 사람 · 시각 · 밟은 파편 수 · 단두대 소킹 겹침을 적음.
+    첫 실수 · 붕괴 원인으로는 올리지 않음 (evidencePolicy: 무덤구속은 체크로만)."""
+    if not entries:
+        return None
+    cnt = Counter(e.get("outcome") or "unknown" for e in entries)
+    expired = [e for e in entries if e.get("outcome") == "expired"]
+    status = "failed" if expired else ("success" if cnt["complete"] and cnt["unknown"] == 0 else "unknown")
+    parts = [f"걸림 {len(entries)}번 · 완료 {cnt['complete']} · 시간 초과 {cnt['expired']}"
+             + (f" · 다른 원인 사망 {cnt['died']}" if cnt["died"] else "")
+             + (f" · 확인 불가 {cnt['unknown']}" if cnt["unknown"] else "")]
+    for e in expired[:6]:
+        bit = f"{_fmt_time(e.get('appliedSec'))} {e.get('player') or '?'} 파편 {e.get('fragmentsCollected', 0)}/3"
+        if e.get("killedByExpire"):
+            bit += f" → {_fmt_time(e.get('expireHitSec'))} 폭발 사망"
+        if e.get("guillotineSoakSec") is not None:
+            bit += f" · {_fmt_time(e.get('guillotineSoakSec'))} 단두대 소킹과 겹침"
+        parts.append(bit)
+    details = ["무덤구속: 걸린 사람 주변에 영혼 파편 3개가 생기고, 다 밟아야 풀림. 못 밟고 끝나면 폭발(1297906)로 사망.",
+               "단두대 소킹 조가 무덤구속에 걸리면 파편부터 밟고 소킹 자리로 가야 함 (3페 실측: 무덤구속 → 단두대 10초)."]
+    return make_check(key="gravebind", title="무덤구속", status=status, evidence_level=EVIDENCE_VERIFIED,
+                      summary=" / ".join(parts), details=details,
+                      ids={"debuffSpellID": GRAVEBOUND_DEBUFF_ID, "fragmentSpellID": GRAVEBOUND_FRAGMENT_DAMAGE_ID,
+                           "expireSpellID": GRAVEBOUND_EXPIRE_HIT_ID})
+
+
 def _coiled_gravebound_summary(targets: list[dict]) -> dict:
     cnt = Counter(str(t.get("outcome") or "unknown") for t in targets)
     judged = cnt["complete"] + cnt["expired"]
@@ -5339,6 +5420,12 @@ def _analyze_coiled(events: Iterable[dict], encounter: dict, rule: dict, *, sour
                 summary=f"raidPlan 지정 보호막 {len(configured_alignments)}회 · 미사용/지연 항목 {fail_count}개" + (f" · {align_note}" if align_note else ""),
                 details=["물약 분모는 보호막 시작 시점 관측 생존자. 자동 전문화 쿨기는 entryPolicies의 judge 항목만 이 집계와 원인 A에 합류."],
             ))
+
+    # 1.2.0: 무덤구속은 판 전체(3페 포함)를 실제 로그로 판정 → priorityChecks 의 「판정 규칙 미확정」 자리표시를 대신함
+    gravebound_fight = _coiled_gravebound_fight(rows)
+    gravebound_fight_check = _coiled_gravebound_fight_check(gravebound_fight)
+    if gravebound_fight_check is not None:
+        checks.append(gravebound_fight_check)
 
     # B37.4.33: priorityChecks are fallbacks for mechanics without a concrete
     # analyzer check.  Never append a generic placeholder when the same key was
