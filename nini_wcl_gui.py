@@ -255,7 +255,7 @@ PIPELINE = WORKDIR / "nini_wcl_pipeline.py"
 ENGINE = WORKDIR / "engine"
 CHARACTERS = ()  # PUBLIC: private character registry disabled
 DEFAULT_PLAYER = ""  # PUBLIC: no default personal identity
-PUBLIC_APP_VERSION = "1.2.0"
+PUBLIC_APP_VERSION = "1.2.1"
 WCL_DIFFICULTY_MAP = {15: 4, 16: 5, 233: 5}
 
 STATUS_RANK = {"경고": 4, "주의": 3, "표본부족": 2, "정상": 1, "비교전용": 0}
@@ -5243,6 +5243,7 @@ class App(tk.Tk):
         self.b3750_tooltip_source_canvas = None
         self.b3750_tooltip_source_item = None
         self.b3750_tooltip_source_key = None
+        self.b3750_tooltip_misses = 0
 
     def _b3750_pointer_still_owns_tooltip(self):
         """Return True while the pointer is geometrically over the source item/tooltip.
@@ -5252,6 +5253,11 @@ class App(tk.Tk):
         not reliable.  Check the actual pointer against the original canvas
         item's bbox before closing.
         """
+        try:
+            if str(self.state()) in {"iconic", "withdrawn"}:
+                return False
+        except Exception:
+            pass
         try:
             px, py = self.winfo_pointerxy()
             px, py = int(px), int(py)
@@ -5287,10 +5293,35 @@ class App(tk.Tk):
         return False
 
     def _b3750_maybe_hide_tooltip(self):
+        """1.2.1: 툴팁이 가끔 계속 남던 것 — 확인했을 때 마우스가 아직 아이콘 가장자리(±3px)나 툴팁 위면
+        예전엔 그냥 끝내서 그 뒤 <Leave> 가 안 오면 영영 안 닫혔음. 이제는 툴팁이 떠 있는 동안 계속 다시 확인하고,
+        두 번 연속 벗어나 있으면 닫음 (아이콘 → 툴팁으로 옮겨 가는 틈은 봐줌)."""
         self.b3750_tooltip_hide_after_id = None
+        if getattr(self, "b3641_timeline_tooltip", None) is None:
+            return
         if self._b3750_pointer_still_owns_tooltip():
+            self.b3750_tooltip_misses = 0
+            self._b3750_poll_tooltip(250)
+            return
+        misses = int(getattr(self, "b3750_tooltip_misses", 0) or 0) + 1
+        self.b3750_tooltip_misses = misses
+        if misses < 2:
+            self._b3750_poll_tooltip(120)
             return
         self._hide_b3641_timeline_tooltip()
+
+    def _b3750_poll_tooltip(self, delay_ms=250):
+        self._cancel_b3750_tooltip_hide()
+        try:
+            self.b3750_tooltip_hide_after_id = self.after(int(delay_ms), self._b3750_maybe_hide_tooltip)
+        except Exception:
+            self.b3750_tooltip_hide_after_id = None
+
+    def _b3750_keep_tooltip(self, _event=None):
+        """1.2.1: 마우스가 아이콘/툴팁 위로 다시 들어옴 — 닫기 확인은 끄지 않고 계속 돌림 (그래야 결국 닫힘)."""
+        self.b3750_tooltip_misses = 0
+        if getattr(self, "b3641_timeline_tooltip", None) is not None:
+            self._b3750_poll_tooltip(250)
 
     def _schedule_b3750_tooltip_hide(self, _event=None, delay_ms=160):
         """Delay close, then verify the pointer really left the source item."""
@@ -5321,7 +5352,7 @@ class App(tk.Tk):
         """Keep a tooltip alive while the pointer is over any tooltip child."""
         def bind_tree(widget):
             try:
-                widget.bind("<Enter>", self._cancel_b3750_tooltip_hide, add="+")
+                widget.bind("<Enter>", self._b3750_keep_tooltip, add="+")
                 widget.bind("<Leave>", self._schedule_b3750_tooltip_hide, add="+")
                 for child in widget.winfo_children():
                     bind_tree(child)
@@ -5393,7 +5424,7 @@ class App(tk.Tk):
             return
         key = ("legacy", str(source_canvas), str(source_item) if source_item is not None else None, str(text))
         if self._b3750_same_tooltip_source(key):
-            self._cancel_b3750_tooltip_hide()
+            self._b3750_keep_tooltip()
             return
         self._hide_b3641_timeline_tooltip()
         win = tk.Toplevel(self)
@@ -5406,6 +5437,7 @@ class App(tk.Tk):
         self.b3641_timeline_tooltip = win
         self._b3750_set_tooltip_source(source_canvas, source_item, key)
         self._arm_b3750_tooltip_hover_guard(win)
+        self._b3750_keep_tooltip()
 
     def _bind_b3641_timeline_tip(self, canvas, item, text):
         if not item or not text:
@@ -5456,7 +5488,7 @@ class App(tk.Tk):
             str((item or {}).get("title") or ""), str((item or {}).get("sec") or (item or {}).get("startSec") or ""),
         )
         if self._b3750_same_tooltip_source(key):
-            self._cancel_b3750_tooltip_hide()
+            self._b3750_keep_tooltip()
             return
         if reference:
             view = build_reference_tooltip_view(item) if build_reference_tooltip_view else None
@@ -5551,6 +5583,7 @@ class App(tk.Tk):
         self.b3641_timeline_tooltip = win
         self._b3750_set_tooltip_source(source_canvas, source_item, key)
         self._arm_b3750_tooltip_hover_guard(win)
+        self._b3750_keep_tooltip()
 
     def _bind_b3750_skill_tip(self, canvas, item_id, data, reference=False):
         if not item_id or not data:
