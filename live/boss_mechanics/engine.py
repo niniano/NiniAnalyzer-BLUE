@@ -8967,6 +8967,7 @@ def _ulatek_supplemental_heart_damage(samples: list[dict], start_sec: float, end
 
 
 SERPENT_BITE_DEBUFF_IDS = {1288879}       # 뱀의 물어뜯기 (대상 2명 · 14초) · 소킹은 1293146
+SERPENT_SOAK_IDS = {1313529, 1293146}         # 맹독 섭취 · 소킹 도트 (소킹한 사람)
 CORROSIVE_WAVE_HIT_IDS = {1292403}         # 부식의 파도 (맞으면 59.5만 + 10초 도트)
 BITE_WAVE_WINDOW_SEC = 20.0                # 물어뜯기 끝난 뒤 파도가 나가 있는 시간 (신화 킬 실측: 끝나고 6~17초 사이에 맞음)
 
@@ -9001,11 +9002,28 @@ def _ulatek_serpent_bites(rows: list[dict], mechanics: dict | None = None) -> li
         cur["targets"].append({"key": key, "name": name, "endSec": round(end, 3) if end is not None else None})
         if end is not None:
             cur["endSec"] = round(max(cur["endSec"] or 0, end), 3)
+    # 소킹한 사람: 맹독 섭취 1313529 · 소킹 도트 1293146 (대상 2명은 빼고)
+    for b in bites:
+        bitten = {t["key"] for t in b["targets"]}
+        lo, hi = b["sec"] - 0.5, (b["endSec"] if b["endSec"] is not None else b["sec"] + 14.0) + 1.0
+        soakers: dict = {}
+        for r in rows:
+            if safe_int(r.get("spellID")) not in SERPENT_SOAK_IDS or r.get("sec") is None:
+                continue
+            if str(r.get("targetType") or "") != "Player" or not (lo <= float(r.get("sec")) <= hi):
+                continue
+            key = _player_identity(r, side="target")
+            if key is None or key in bitten or key in soakers:
+                continue
+            soakers[key] = {"name": r.get("destName") or r.get("targetName"), "sec": round(float(r.get("sec")), 3)}
+        b["soakers"] = sorted(soakers.values(), key=lambda x: x["sec"])
+        b["_soakerKeys"] = set(soakers)
     waves = [r for r in rows if safe_int(r.get("spellID")) in CORROSIVE_WAVE_HIT_IDS and r.get("sec") is not None
              and str(r.get("event") or "").upper() in {"SPELL_DAMAGE", "SPELL_MISSED", "DAMAGE", "MISS"}
              and str(r.get("targetType") or "") == "Player"]
     for b in bites:
-        b["waves"] = {"bitten": [], "others": []}
+        b["waves"] = {"bitten": [], "soakers": [], "others": []}
+        soaker_keys = b.pop("_soakerKeys", set())
         if b["endSec"] is None:
             continue
         lo, hi = b["endSec"] - 0.5, b["endSec"] + BITE_WAVE_WINDOW_SEC
@@ -9022,7 +9040,8 @@ def _ulatek_serpent_bites(rows: list[dict], mechanics: dict | None = None) -> li
             missed = "MISS" in str(r.get("event") or "").upper()
             hit = {"name": r.get("destName") or r.get("targetName"), "sec": round(sec, 3),
                    "blocked": missed, "amount": None if missed else safe_int(r.get("amount"))}
-            (b["waves"]["bitten"] if key in bitten else b["waves"]["others"]).append(hit)
+            group = "bitten" if key in bitten else ("soakers" if key in soaker_keys else "others")
+            b["waves"][group].append(hit)
     return bites
 
 
@@ -9031,39 +9050,43 @@ def _short_name(name) -> str:
 
 
 def _ulatek_bite_wave_check(bites: list[dict]) -> dict | None:
-    """물어뜯기 뒤 부식의 파도: 대상이 막았는지 · 대상이 아닌 사람이 맞았는지 (공대 쪽으로 쏨/파도 길에 섬).
+    """물어뜯기 뒤 부식의 파도: 물어뜯기마다 대상 · 소킹한 사람 · 파도 맞은 사람 이름 전부.
+    파도는 맞으면 안 되는 기술 — 대상은 그망 · 무적으로 막고, 소킹 조 · 나머지는 파도 길에서 빠져야 함.
     위치 문제라 실패가 아니라 경고 · 첫 실수 · 붕괴 원인으로는 안 올림."""
     if not bites:
         return None
-    parts, bitten_hit, others_hit = [], 0, 0
+    parts, hit_total = [], 0
     for b in bites:
         w = b.get("waves") or {}
-        names = "·".join(_short_name(t.get("name")) for t in b["targets"])
-        bits = []
-        for h in w.get("bitten") or []:
-            if h["blocked"]:
-                bits.append(f"{_short_name(h['name'])} 막음")
-            else:
-                bitten_hit += 1
-                amt = f" {h['amount'] / 10000:.1f}만" if h.get("amount") else ""
-                bits.append(f"{_short_name(h['name'])} 맞음{amt}")
-        others = [h for h in (w.get("others") or []) if not h["blocked"]]
-        if others:
-            others_hit += len(others)
-            bits.append(f"다른 사람 {len(others)}명 맞음 ({', '.join(_short_name(h['name']) for h in others[:5])}{' …' if len(others) > 5 else ''})")
+        line = f"{_fmt_time(b['sec'])} 물어뜯기 {'·'.join(_short_name(t.get('name')) for t in b['targets'])}"
+        soakers = b.get("soakers") or []
+        line += f" · 소킹 {len(soakers)}명 {'·'.join(_short_name(x.get('name')) for x in soakers)}" if soakers else " · 소킹 미관측"
         if b.get("endSec") is None:
-            bits.append("끝나기 전에 전투 종료")
-        elif not bits:
-            bits.append("파도 맞은 사람 없음")
-        parts.append(f"{_fmt_time(b['sec'])} {names} → {' · '.join(bits)}")
-    status = "warning" if (bitten_hit or others_hit) else "success"
+            parts.append(line + " → 끝나기 전에 전투 종료")
+            continue
+        hits, blocked = [], []
+        for group, tag in (("bitten", "대상"), ("soakers", "소킹"), ("others", "")):
+            for h in w.get(group) or []:
+                nm = _short_name(h["name"]) + (f"({tag})" if tag else "")
+                if h["blocked"]:
+                    blocked.append(nm)
+                else:
+                    amt = f" {h['amount'] / 10000:.1f}만" if h.get("amount") else ""
+                    hits.append((h["sec"], nm + amt))
+        hit_total += len(hits)
+        tail = f"파도 맞음 {len(hits)}명: " + ", ".join(x for _, x in sorted(hits)) if hits else "파도 맞은 사람 없음"
+        if blocked:
+            tail += " · 막음: " + ", ".join(blocked)
+        parts.append(f"{line} → {tail}")
     return make_check(
-        key="bite_waves", title="물어뜯기 뒤 부식의 파도", status=status, evidence_level=EVIDENCE_VERIFIED,
+        key="bite_waves", title="물어뜯기 뒤 부식의 파도", status="warning" if hit_total else "success",
+        evidence_level=EVIDENCE_VERIFIED,
         summary=" / ".join(parts),
-        details=["물어뜯기가 끝나면 대상 발밑에 초록 세 갈래(벤츠 모양) 바닥이 생기고 그 방향으로 부식의 파도가 나감.",
-                 "대상은 그망 · 무적 등으로 파도 피해를 막고, 파도가 공대 쪽으로 가지 않게 서 있어야 함.",
-                 "「다른 사람 맞음」은 물어뜯기가 끝나고 20초 안에 대상이 아닌 사람이 부식의 파도에 처음 맞은 수 (보스의 다른 파도와 겹칠 수 있음)."],
-        ids={"biteDebuffSpellIDs": sorted(SERPENT_BITE_DEBUFF_IDS), "waveSpellIDs": sorted(CORROSIVE_WAVE_HIT_IDS)},
+        details=["물어뜯기가 끝나면 대상 발밑에 초록 세 갈래(벤츠 모양) 바닥이 생기고 그 방향으로 부식의 파도가 나감. 맞으면 안 되는 기술.",
+                 "대상은 그망 · 무적 등으로 막고, 파도가 공대 쪽으로 가지 않게 서 있어야 함. 소킹 조도 소킹이 끝나면 파도 길에서 빠져야 함.",
+                 "「파도 맞음」은 물어뜯기가 끝나고 20초 안에 부식의 파도에 처음 맞은 사람 (대상) · (소킹) 표시 · 보스의 다른 파도와 겹칠 수 있음."],
+        ids={"biteDebuffSpellIDs": sorted(SERPENT_BITE_DEBUFF_IDS), "soakSpellIDs": sorted(SERPENT_SOAK_IDS),
+             "waveSpellIDs": sorted(CORROSIVE_WAVE_HIT_IDS)},
     )
 
 

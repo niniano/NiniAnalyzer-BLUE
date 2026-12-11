@@ -23,7 +23,10 @@ def bite_rows():
          ev(414.0, "SPELL_AURA_REMOVED", 1288879, 1), ev(414.0, "SPELL_AURA_REMOVED", 1288879, 2),
          ev(420.0, "SPELL_MISSED", 1292403, 1),                       # 대상 1: 그망으로 막음
          ev(424.0, "SPELL_DAMAGE", 1292403, 2, amount=441000.0),      # 대상 2: 맞음
-         ev(425.0, "SPELL_DAMAGE", 1292403, 3, amount=443906.0),      # 다른 사람 2명
+         ev(400.0, "SPELL_AURA_APPLIED", 1313529, 3),                 # 소킹: 가짜3 · 가짜6
+         ev(401.0, "SPELL_PERIODIC_DAMAGE", 1293146, 3, amount=90000.0),
+         ev(401.0, "SPELL_PERIODIC_DAMAGE", 1293146, 6, amount=90000.0),
+         ev(425.0, "SPELL_DAMAGE", 1292403, 3, amount=443906.0),      # 소킹한 가짜3도 맞음 · 다른 사람 가짜4
          ev(426.0, "SPELL_PERIODIC_DAMAGE", 1292403, 3, amount=50000.0),
          ev(431.0, "SPELL_DAMAGE", 1292403, 4, amount=443906.0),
          ev(450.0, "SPELL_DAMAGE", 1292403, 5, amount=443906.0)]      # 20초 넘음 → 안 셈
@@ -37,17 +40,21 @@ class BiteWaves(unittest.TestCase):
         self.assertEqual(len(bites[0]["targets"]), 2)
         w = bites[0]["waves"]
         self.assertEqual([h["blocked"] for h in w["bitten"]], [True, False])
-        self.assertEqual([h["name"] for h in w["others"]], ["가짜3-서버", "가짜4-서버"])
+        self.assertEqual([x["name"] for x in bites[0]["soakers"]], ["가짜3-서버", "가짜6-서버"])
+        self.assertEqual([h["name"] for h in w["soakers"]], ["가짜3-서버"])
+        self.assertEqual([h["name"] for h in w["others"]], ["가짜4-서버"])
         check = engine._ulatek_bite_wave_check(bites)
         self.assertEqual(check["status"], "warning")
-        self.assertIn("가짜1 막음", check["summary"])
-        self.assertIn("가짜2 맞음 44.1만", check["summary"])
-        self.assertIn("다른 사람 2명 맞음 (가짜3, 가짜4)", check["summary"])
+        self.assertIn("물어뜯기 가짜1·가짜2 · 소킹 2명 가짜3·가짜6", check["summary"])
+        self.assertIn("파도 맞음 3명: 가짜2(대상) 44.1만, 가짜3(소킹) 44.4만, 가짜4 44.4만", check["summary"])
+        self.assertIn("막음: 가짜1(대상)", check["summary"])
+        self.assertNotIn("가짜5", check["summary"])
 
     def test_clean_bite_is_success(self):
         rows = [x for x in bite_rows() if x["spellID"] != 1292403] + [ev(420.0, "SPELL_MISSED", 1292403, 1)]
         check = engine._ulatek_bite_wave_check(engine._ulatek_serpent_bites(rows))
         self.assertEqual(check["status"], "success")
+        self.assertIn("파도 맞은 사람 없음 · 막음: 가짜1(대상)", check["summary"])
 
     def test_no_bite(self):
         self.assertEqual(engine._ulatek_serpent_bites([]), [])
