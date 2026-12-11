@@ -494,4 +494,7 @@ assert 'def _coiled_gravebound_fight(' in _e120 and 'GRAVEBOUND_EXPIRE_HIT_ID = 
 assert '1297906: ("무덤구속 시간 초과 폭발"' in (ROOT/'live/death_review.py').read_text(encoding='utf-8'), '1.2.0: gravebound death note'
 assert '("1.2.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_2_0_coiled_gravebound.py').is_file() and (ROOT/'README_1_2_0.md').is_file()
-print('1.2.0 GATE PASS — coiled gravebound fight-wide check · gravebound death note')
+assert 'def _ulatek_bite_wave_check(' in _e120 and 'wave_check = _ulatek_bite_wave_check(bites)' in _e120, '1.2.0: ulatek bite waves'
+assert '466904' in _e120 and 'if check.get("observationOnly"):' in _e120, '1.2.0: bloodlust ids · observation label'
+assert (ROOT/'qa/test_public_1_2_0_ulatek_bite_waves.py').is_file()
+print('1.2.0 GATE PASS — coiled gravebound fight-wide check · gravebound death note · ulatek bite waves · bloodlust label')

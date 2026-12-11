@@ -1806,8 +1806,11 @@ _BLOODLUST_FAMILY_IDS = {
     90355,     # Ancient Hysteria
     160452,    # Netherwinds
     178207,    # Drums / older variants seen in logs
-    264667,
+    264667,    # Primal Rage (사냥꾼 야수)
     390386,    # Fury of the Aspects
+    466904,    # Harrier's Cry (사냥꾼) · 1.2.0
+    381301,    # Feral Hide Drums · 1.2.0
+    444257,    # Thunderous Drums · 1.2.0
 }
 # V5.3.4: 블러드 계열 버프가 「공대 전체에 걸렸을 때」만 블러드로 본다.
 # 증강 기원사의 위상의 격노(390386)는 블러드가 아닐 때도 본인에게만 몇 초씩 반복해서 걸린다
@@ -8963,6 +8966,107 @@ def _ulatek_supplemental_heart_damage(samples: list[dict], start_sec: float, end
     return round(total, 1) if seen else None
 
 
+SERPENT_BITE_DEBUFF_IDS = {1288879}       # 뱀의 물어뜯기 (대상 2명 · 14초) · 소킹은 1293146
+CORROSIVE_WAVE_HIT_IDS = {1292403}         # 부식의 파도 (맞으면 59.5만 + 10초 도트)
+BITE_WAVE_WINDOW_SEC = 20.0                # 물어뜯기 끝난 뒤 파도가 나가 있는 시간 (신화 킬 실측: 끝나고 6~17초 사이에 맞음)
+
+
+def _ulatek_serpent_bites(rows: list[dict], mechanics: dict | None = None) -> list[dict]:
+    """1.2.0: 뱀의 물어뜯기 한 번(같은 순간 2명) 묶음 → 대상 · 끝난 시각 · 끝난 뒤 부식의 파도.
+    영상 확인: 빨간 소킹 원 → 끝나면 대상 발밑에 초록 세 갈래(벤츠 모양) 바닥 → 그 방향으로 부식의 파도.
+    대상은 그망 · 무적 등으로 파도 피해를 안 받아야 하고, 파도 방향이 공대로 가지 않게 서 있어야 함."""
+    bite_ids = {safe_int(x) for x in (((mechanics or {}).get("serpentBite") or {}).get("debuffSpellIDs") or SERPENT_BITE_DEBUFF_IDS)
+                if safe_int(x) is not None}
+    applies, removes = [], {}
+    for row in rows:
+        if safe_int(row.get("spellID")) not in bite_ids or row.get("sec") is None:
+            continue
+        kind = _ulatek_event_kind(row)
+        key = _player_identity(row, side="target")
+        if key is None:
+            continue
+        sec = float(row.get("sec"))
+        if kind in {"applybuff", "applydebuff"}:
+            applies.append((sec, key, row.get("destName") or row.get("targetName")))
+        elif kind in {"removebuff", "removedebuff"}:
+            removes.setdefault(key, []).append(sec)
+    bites: list[dict] = []
+    for sec, key, name in sorted(applies, key=lambda x: x[0]):
+        end = next((t for t in sorted(removes.get(key, [])) if t >= sec), None)
+        if bites and sec - bites[-1]["sec"] <= 1.0:
+            cur = bites[-1]
+        else:
+            cur = {"sec": round(sec, 3), "targets": [], "endSec": None}
+            bites.append(cur)
+        cur["targets"].append({"key": key, "name": name, "endSec": round(end, 3) if end is not None else None})
+        if end is not None:
+            cur["endSec"] = round(max(cur["endSec"] or 0, end), 3)
+    waves = [r for r in rows if safe_int(r.get("spellID")) in CORROSIVE_WAVE_HIT_IDS and r.get("sec") is not None
+             and str(r.get("event") or "").upper() in {"SPELL_DAMAGE", "SPELL_MISSED", "DAMAGE", "MISS"}
+             and str(r.get("targetType") or "") == "Player"]
+    for b in bites:
+        b["waves"] = {"bitten": [], "others": []}
+        if b["endSec"] is None:
+            continue
+        lo, hi = b["endSec"] - 0.5, b["endSec"] + BITE_WAVE_WINDOW_SEC
+        bitten = {t["key"] for t in b["targets"]}
+        seen = set()
+        for r in waves:
+            sec = float(r.get("sec"))
+            if not (lo <= sec <= hi):
+                continue
+            key = _player_identity(r, side="target")
+            if key is None or key in seen:
+                continue
+            seen.add(key)
+            missed = "MISS" in str(r.get("event") or "").upper()
+            hit = {"name": r.get("destName") or r.get("targetName"), "sec": round(sec, 3),
+                   "blocked": missed, "amount": None if missed else safe_int(r.get("amount"))}
+            (b["waves"]["bitten"] if key in bitten else b["waves"]["others"]).append(hit)
+    return bites
+
+
+def _short_name(name) -> str:
+    return str(name or "?").split("-")[0]
+
+
+def _ulatek_bite_wave_check(bites: list[dict]) -> dict | None:
+    """물어뜯기 뒤 부식의 파도: 대상이 막았는지 · 대상이 아닌 사람이 맞았는지 (공대 쪽으로 쏨/파도 길에 섬).
+    위치 문제라 실패가 아니라 경고 · 첫 실수 · 붕괴 원인으로는 안 올림."""
+    if not bites:
+        return None
+    parts, bitten_hit, others_hit = [], 0, 0
+    for b in bites:
+        w = b.get("waves") or {}
+        names = "·".join(_short_name(t.get("name")) for t in b["targets"])
+        bits = []
+        for h in w.get("bitten") or []:
+            if h["blocked"]:
+                bits.append(f"{_short_name(h['name'])} 막음")
+            else:
+                bitten_hit += 1
+                amt = f" {h['amount'] / 10000:.1f}만" if h.get("amount") else ""
+                bits.append(f"{_short_name(h['name'])} 맞음{amt}")
+        others = [h for h in (w.get("others") or []) if not h["blocked"]]
+        if others:
+            others_hit += len(others)
+            bits.append(f"다른 사람 {len(others)}명 맞음 ({', '.join(_short_name(h['name']) for h in others[:5])}{' …' if len(others) > 5 else ''})")
+        if b.get("endSec") is None:
+            bits.append("끝나기 전에 전투 종료")
+        elif not bits:
+            bits.append("파도 맞은 사람 없음")
+        parts.append(f"{_fmt_time(b['sec'])} {names} → {' · '.join(bits)}")
+    status = "warning" if (bitten_hit or others_hit) else "success"
+    return make_check(
+        key="bite_waves", title="물어뜯기 뒤 부식의 파도", status=status, evidence_level=EVIDENCE_VERIFIED,
+        summary=" / ".join(parts),
+        details=["물어뜯기가 끝나면 대상 발밑에 초록 세 갈래(벤츠 모양) 바닥이 생기고 그 방향으로 부식의 파도가 나감.",
+                 "대상은 그망 · 무적 등으로 파도 피해를 막고, 파도가 공대 쪽으로 가지 않게 서 있어야 함.",
+                 "「다른 사람 맞음」은 물어뜯기가 끝나고 20초 안에 대상이 아닌 사람이 부식의 파도에 처음 맞은 수 (보스의 다른 파도와 겹칠 수 있음)."],
+        ids={"biteDebuffSpellIDs": sorted(SERPENT_BITE_DEBUFF_IDS), "waveSpellIDs": sorted(CORROSIVE_WAVE_HIT_IDS)},
+    )
+
+
 def _ulatek_event_kind(row: dict) -> str:
     """Normalize raw CombatLog and WCL normalized event names for Ula'tek."""
     value = str((row or {}).get("event") or "").strip().lower()
@@ -9275,14 +9379,26 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
         corpse_summary = " · ".join(bits)
     else:
         corpse_summary = "1306119 미관측"
+    # 1.2.0: 석회화가 없을 때 「미관측」 으로 끝내지 않음 — 물어뜯기가 실제로 있었으면 통과, 없었으면 그 구간 전에 끝남
+    bites = _ulatek_serpent_bites(rows, mechanics)
+    bite_status = "failed" if corpse else ("success" if bites else "unknown")
+    if not corpse:
+        if bites:
+            corpse_summary = (f"뱀의 물어뜯기 {len(bites)}번 · 대상 {sum(len(b['targets']) for b in bites)}명 · 석회화 0 "
+                              f"({' · '.join(_fmt_time(b['sec']) for b in bites)})")
+        else:
+            corpse_summary = "뱀의 물어뜯기 전에 끝남 (물어뜯기 시전 미관측)"
     checks.append({
-        "key": "calcified_corpse", "title": "뱀의 물어뜯기 미흡수", "status": "failed" if corpse else "unknown",
-        "evidenceLevel": EVIDENCE_VERIFIED if corpse else EVIDENCE_UNAVAILABLE,
-        "displayValue": f"석회화 {len(corpse)}명" if corpse else "미관측",
+        "key": "calcified_corpse", "title": "뱀의 물어뜯기 미흡수", "status": bite_status,
+        "evidenceLevel": EVIDENCE_VERIFIED if (corpse or bites) else EVIDENCE_UNAVAILABLE,
+        "displayValue": f"석회화 {len(corpse)}명" if corpse else (f"통과 {len(bites)}번" if bites else "미도달"),
         "summary": corpse_summary,
         "details": corpse_failures,
-        "ids": {"debuffSpellIDs": sorted(corpse_ids)},
+        "ids": {"debuffSpellIDs": sorted(corpse_ids), "biteDebuffSpellIDs": sorted(SERPENT_BITE_DEBUFF_IDS)},
     })
+    wave_check = _ulatek_bite_wave_check(bites)
+    if wave_check is not None:
+        checks.append(wave_check)
 
     timeline = []
     for win in windows:
@@ -9399,6 +9515,12 @@ def _append_bloodlust_observation(review: dict | None, events: Iterable[dict], *
         spell_name = first.get("spellName") or "블러드"
         player = first.get("sourceName")
         summary = f"첫 사용 {_fmt_time(sec)} · {spell_name}" + (f" · {player}" if player else "")
+        # 1.2.0: 울라텍은 블러드 뒤 첫 심장까지 몇 초인지
+        hearts = ((review.get("observations") or {}).get("heartWindows") or []) if review.get("bossKey") == "ulatek" else []
+        nxt = next((w for w in hearts if float(w.get("startSec") or 0) >= sec - 0.5), None)
+        if nxt is not None:
+            gap = float(nxt.get("startSec") or 0) - sec
+            summary += f" · {nxt.get('index')}심장 시작 {_fmt_time(nxt.get('startSec'))}보다 {abs(gap):.1f}초 {'앞' if gap >= 0 else '뒤'}"
         check = make_check(
             key="bloodlust_timing", title="블러드 타이밍", status="unknown",
             evidence_level=EVIDENCE_VERIFIED, summary=summary,
@@ -9413,7 +9535,9 @@ def _append_bloodlust_observation(review: dict | None, events: Iterable[dict], *
     else:
         check = make_check(
             key="bloodlust_timing", title="블러드 타이밍", status="unknown",
-            evidence_level=EVIDENCE_UNAVAILABLE, summary="현재 입력에서 블러드 계열 사용 신호 미관측",
+            evidence_level=EVIDENCE_UNAVAILABLE,
+            summary=("이 판에서 블러드 안 씀 (블러드 · 영웅심 · 시간 왜곡 · 위상의 격노 · 원시 분노 · 북 전부 미관측 · 풀 전에 쓴 블러드는 포함 안 됨)"
+                     if str(source_kind or "").lower() in {"raw", "archive"} else "현재 입력에서 블러드 계열 사용 신호 미관측"),
             ids={"spellIDs": sorted(_BLOODLUST_FAMILY_IDS)},
         )
         check.update({"informational": True, "rawStatus": "unobserved", "displayValue": "미관측", "observationOnly": True})
@@ -11696,7 +11820,10 @@ def render_review(review: dict) -> str:
     lines += ["", "--- 기믹 수행 체크 ---"]
     for check in review.get("checks") or []:
         status_map = {"failed": "실패", "success": "성공", "warning": "경고", "unknown": "판정 보류"}
-        lines.append(f"- [{evidence_label(check.get('evidenceLevel'))}] {check.get('title')} · {status_map.get(check.get('status'), check.get('status'))}: {check.get('summary')}")
+        label = status_map.get(check.get("status"), check.get("status"))
+        if check.get("observationOnly"):   # 1.2.0: 블러드 같은 관측 칸은 「판정 보류」 대신
+            label = "관측" if check.get("rawStatus") == "observed" else "미관측"
+        lines.append(f"- [{evidence_label(check.get('evidenceLevel'))}] {check.get('title')} · {label}: {check.get('summary')}")
     lines += ["", "--- 기믹 시간축 ---"]
     timeline = review.get("timeline") or []
     if not timeline:

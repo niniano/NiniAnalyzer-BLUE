@@ -57,6 +57,19 @@
       "meaning": "뱀의 물어뜯기 맹독이 만료될 때 발생하는 석회화 실패 결과. 선행 사망 뒤 적용된 경우에는 firstMistake에서 제외.",
       "failureMeaningEvidenceLevel": "verified",
       "firstMistakePolicy": "raw/archive에서 대상 선행 사망이 없을 때만 eligible"
+    },
+    "serpentBite": {
+      "debuffSpellIDs": [
+        1288879
+      ],
+      "soakSpellIDs": [
+        1293146
+      ],
+      "waveHitSpellIDs": [
+        1292403
+      ],
+      "evidenceLevel": "verified",
+      "meaning": "뱀의 물어뜯기(2명 · 14초)는 소킹으로 흡수. 끝나면 대상 발밑에 초록 세 갈래 바닥이 생기고 그 방향으로 부식의 파도. 대상은 그망 · 무적으로 막고, 파도가 공대로 가지 않게 위치."
     }
   },
   "localCalibration": {
@@ -92,6 +105,7 @@
     "B37.4.33 공개 신화 10풀(2 Kill/8 Wipe) 실측: 1299526은 WCL normalized applybuff/removebuff로 관측되며 두 Kill 모두 3심장 노출.",
     "1301007 Unchecked Rage는 선별 Wipe 2개에서 cast 완료, 두 Kill에서 0회. verified 실행 실패로 잠금.",
     "1305650 Anguished Cry는 09/22 Wipe에서 완료 cast 3회, 두 Kill에서 완료 0회(시작 cast는 정상적으로 반복). 완료만 차단 누락 verified 실패로 잠금.",
-    "1306119 Calcified Corpse는 Serpent's Bite 만료 시 발생하는 verified 미흡수 결과로 잠금. 공개 신화 표본의 사망 후 적용 사례는 후속 실패로 표시하고 firstMistake에서는 제외."
+    "1306119 Calcified Corpse는 Serpent's Bite 만료 시 발생하는 verified 미흡수 결과로 잠금. 공개 신화 표본의 사망 후 적용 사례는 후속 실패로 표시하고 firstMistake에서는 제외.",
+    "1.2.0 영상 + 신화 킬 로그: 물어뜯기 1288879 끝 → 부식의 파도 1292403 이 끝나고 6~17초 사이 대상 · 파도 길의 사람에게 맞음. 위치 문제라 경고로만 표시."
   ]
 }
