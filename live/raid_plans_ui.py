@@ -49,6 +49,7 @@ def clear(path=None) -> None:
 SOUTH_SHORT = {   # 1.1.0: 라디오 줄은 짧게 · 자세한 설명은 아래 흐린 글로 (긴 한 줄이 창 밖으로 잘리던 것)
     "shield_first": "1번 · 보호막 알 먼저",
     "big_first": "2번 · 큰 알 먼저",
+    "shield_two_then_big": "3번 · 보호막 알 2개만 깨고 큰 알",   # 1.4.0
 }
 
 
@@ -111,11 +112,12 @@ class PlanWindow:
         south = tk.Frame(w, bg=T.PAGE_BG)
         south.pack(fill="x", padx=PAD, pady=(14, 0))
         label(south, "남쪽 구역 (큰 알 + 보호막 알 2개)", 10, bold=True).pack(fill="x")
-        label(south, "우리 공대가 하는 방식을 고르세요. 고르지 않아도 트라이마다 「실제 1번처럼 / 2번처럼」은 로그로 보여 줍니다.",
+        label(south, "우리 공대가 하는 방식을 고르세요. 고르지 않아도 트라이마다 「실제 1번처럼 / 2번처럼 / 2개 깸」은 로그로 보여 줍니다.",
               9, T.MUTED).pack(fill="x", pady=(2, 6))
         for value, short in (("", "정하지 않음"),
                              ("shield_first", SOUTH_SHORT["shield_first"]),
-                             ("big_first", SOUTH_SHORT["big_first"])):
+                             ("big_first", SOUTH_SHORT["big_first"]),
+                             ("shield_two_then_big", SOUTH_SHORT["shield_two_then_big"])):
             tk.Radiobutton(south, text=short, value=value, variable=self.v_south, bg=T.PAGE_BG, fg=T.TEXT,
                            selectcolor=T.CARD_BG, activebackground=T.PAGE_BG, activeforeground=T.TEXT,
                            highlightthickness=0, bd=0, font=(body, 10), anchor="w",

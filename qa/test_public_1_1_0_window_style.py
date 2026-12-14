@@ -45,7 +45,7 @@ class RaidPlanWindow(unittest.TestCase):
     def test_radios_not_all_marked_when_unset(self):
         win = self.open()
         radios = [w for w in _walk(win.win) if isinstance(w, tk.Radiobutton)]
-        self.assertEqual(len(radios), 3)
+        self.assertEqual(len(radios), 4)   # 1.4.0: 남쪽 3번(보호막 알 2개만 깨고 큰 알) 추가
         for r in radios:
             self.assertNotEqual(r.cget("tristatevalue"), "", "빈 값이면 「정하지 않음」 때 세 칸이 다 찍혀 보임")
         self.assertEqual(win.v_south.get(), "")

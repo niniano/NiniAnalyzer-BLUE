@@ -526,4 +526,7 @@ assert '_cry_card(app, result.get("_cryCard") or [], names)' not in _v140, '1.4.
 _e140 = (ROOT/'live/boss_mechanics/engine.py').read_text(encoding='utf-8')
 assert 'def _raid_marker(' in _e140 and '"sourceRaidFlags": fields[4]' in _e140 and '"displayValue": " · ".join(cry_miss_tags) if cry_completes_unique else "완료"' in _e140, '1.4.0: cry miss marker-nth'
 assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_check.py').is_file()
-print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order')
+assert '"shield_two_then_big":' in (ROOT/'live/raid_plans.py').read_text(encoding='utf-8') and '("shield_two_then_big", SOUTH_SHORT["shield_two_then_big"])' in (ROOT/'live/raid_plans_ui.py').read_text(encoding='utf-8'), '1.4.0: south two-shield option'
+assert 'elif tactic == "shield_two_then_big":' in _u140 and 'cause["code"] = "TANK_DEATH_CHAIN"' in _u140, '1.4.0: south two-shield verdict · tank death chain'
+assert (ROOT/'qa/test_public_1_4_0_south_two.py').is_file()
+print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order · south two-shield · tank chain')
