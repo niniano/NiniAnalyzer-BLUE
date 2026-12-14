@@ -595,6 +595,7 @@ def _show_five(app, row):
     key = _row_key(row)
     box_rows = None
     _egg_card(app, [])   # V5.4.2: 다른 트라이로 가면 알 운반 카드는 먼저 숨김 (울라텍 결론이 오면 다시 채움)
+    _cry_card(app, [])   # 1.4.0 절규 카드도 같이
     kill_on = False
     if name and key and not _managed(v40) and st["five"].get(key) != {}:
         kill_on = _kill_glance(app, row)   # V5.2.8: 킬 판도 결론 칸 (예전 칸은 「판정 상세 펼치기」)
@@ -644,6 +645,7 @@ def _show_five(app, row):
                 pass
             names = _name_colors(row)
             _egg_card(app, result.get("_eggCarry") or [], names)
+            _cry_card(app, result.get("_cryCard") or [], names)
             for k, txt in rows.items():
                 _set_text(txt, result.get(k) or "-")
                 _paint_names(txt, names)
@@ -893,8 +895,20 @@ def _egg_card(app, lines, names=None) -> None:
 
     오른쪽 「기믹 수행 체크」 카드 칸 아래에 두 칸 너비로 붙인다. 줄이 없으면(다른 보스 · 알 단계 전) 숨긴다.
     """
+    _row_card(app, lines, names, key="egg_card", title="알 운반 · 누가 들었나",
+              legend="빨강 문제 · 주황 늦음 · 회색 전멸 중", grid_row=50)
+
+
+def _cry_card(app, lines, names=None) -> None:
+    """1.4.0 울라텍 「절규 · 쫄(징)별 차단」 카드: 2심장 파멸비늘마다 1 · 2 · 3짤 누가 끊었나 (알 운반 카드 아래)."""
+    _row_card(app, lines, names, key="cry_card", title="절규 · 쫄(징)별 차단",
+              legend="빨강 놓침 · 회색 시전 중 쫄 죽음 · 굵게 나", grid_row=51, inline=True)
+
+
+def _row_card(app, lines, names=None, *, key: str, title: str, legend: str, grid_row: int, inline: bool = False) -> None:
+    """한 줄 = 머리(차수 · 징) + 꼬리표 붙은 조각들. inline 이면 머리 · 조각 · 개수를 한 줄에 (절규 카드)."""
     st = app._v43
-    card = st.get("egg_card")
+    card = st.get(key)
     if not lines:
         if card is not None:
             try:
@@ -925,9 +939,9 @@ def _egg_card(app, lines, names=None) -> None:
             frame = inner = tk.Frame(body, bg=T.CARD_BG)
         head = tk.Frame(inner, bg=T.CARD_BG)
         head.pack(fill="x")
-        tk.Label(head, text="알 운반 · 누가 들었나", bg=T.CARD_BG, fg=T.TEXT, font=(FONT_BODY, 10, "bold"),
+        tk.Label(head, text=title, bg=T.CARD_BG, fg=T.TEXT, font=(FONT_BODY, 10, "bold"),
                  anchor="w").pack(side="left", padx=(_px(app, 4), 0))
-        tk.Label(head, text="빨강 문제 · 주황 늦음 · 회색 전멸 중", bg=T.CARD_BG, fg=T.MUTED, font=(FONT_BODY, 8),
+        tk.Label(head, text=legend, bg=T.CARD_BG, fg=T.MUTED, font=(FONT_BODY, 8),
                  anchor="e").pack(side="right")
         txt = tk.Text(inner, height=1, wrap="word", bg=T.CARD_BG, fg=T.TEXT, bd=0, relief="flat", highlightthickness=0,
                       font=(FONT_BODY, 10), cursor="arrow", padx=_px(app, 4), pady=_px(app, 2),
@@ -940,19 +954,31 @@ def _egg_card(app, lines, names=None) -> None:
         txt.pack(fill="x", expand=True)
         txt.configure(state="disabled")
         txt.bind("<Configure>", lambda e, t=txt: _fit_text(t), add="+")
-        card = st["egg_card"] = (frame, txt)
+        card = st[key] = (frame, txt)
     frame, txt = card
     txt.configure(state="normal")
     txt.delete("1.0", "end")
+    if inline:   # 징 칸 너비를 맞춰 1짤이 세로로 줄 맞게 (글꼴 폭이 달라 공백으로는 안 맞음)
+        try:
+            import tkinter.font as _tkf
+            _f = _tkf.Font(font=(FONT_BODY, 9, "bold"))
+            txt.configure(tabs=(max(_f.measure(str(ln.get("head") or "")) for ln in lines) + _px(app, 12),))
+        except Exception:
+            pass
     for i, ln in enumerate(lines):
         if i:
             txt.insert("end", "\n")
-        txt.insert("end", f"{ln.get('head', '')}  ", "head")
-        txt.insert("end", f"{ln.get('count', '')}\n", "count")
+        if inline:
+            txt.insert("end", f"{ln.get('head', '')}\t", "head")
+        else:
+            txt.insert("end", f"{ln.get('head', '')}  ", "head")
+            txt.insert("end", f"{ln.get('count', '')}\n", "count")
         for j, (part, tag) in enumerate(ln.get("parts") or []):
             if j:
                 txt.insert("end", " · ", "count")
             txt.insert("end", str(part), tag) if tag else txt.insert("end", str(part))
+        if inline and ln.get("count"):
+            txt.insert("end", f"   {ln['count']}", "count")
     txt.configure(state="disabled")
     m = _v45()
     if names and m is not None:
@@ -961,7 +987,7 @@ def _egg_card(app, lines, names=None) -> None:
         except Exception:
             pass
     try:
-        frame.grid(row=50, column=0, columnspan=CARD_COLS, sticky="nsew", padx=_px(app, 3), pady=_px(app, 3))
+        frame.grid(row=grid_row, column=0, columnspan=CARD_COLS, sticky="nsew", padx=_px(app, 3), pady=_px(app, 3))
     except Exception:
         pass
     _fit_text(txt)
@@ -1027,6 +1053,7 @@ def _compute(app, mod, key, row) -> None:
             lines["_glance"] = None
         ec = (out.get("plan") or {}).get("eggCarry")
         lines["_eggCarry"] = mod.egg_carry_lines(ec) if (ec and hasattr(mod, "egg_carry_lines")) else []
+        lines["_cryCard"] = list(out.get("cryCard") or [])
     except Exception:
         lines = {}
     try:

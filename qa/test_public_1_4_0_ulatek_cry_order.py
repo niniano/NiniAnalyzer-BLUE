@@ -1,4 +1,4 @@
-"""1.4.0 울라텍 2심장 고통스러운 절규: 쫄(징)별 1·2·3짤 차단자 · 라운드 순서 · 로그 주인 몇 번째 (가짜 이름 · 합성 이벤트)."""
+"""1.4.0 울라텍 2심장 고통스러운 절규: 쫄(징)별 카드 · 라운드 순서 · 로그 주인 (가짜 이름 · 합성 이벤트)."""
 import sys
 import unittest
 from pathlib import Path
@@ -57,6 +57,22 @@ class UlatekCryOrder(unittest.TestCase):
                                           ev(26, "start", "B1", mark="엑스"), ev(42, "start", "B1", mark="엑스"),
                                           ev(43, "kick", "B1", by="가짜악사", mark="엑스")]}
         self.assertEqual(U.cry_grid_lines(U.cry_review(raw, {})), ["엑스   1 가짜전사 · 2 – · 3 가짜악사"])
+
+    def test_card_lines_tags(self):
+        card = U.cry_card_lines(self.cr, "가짜도적")
+        self.assertEqual([c["head"] for c in card], ["별", "쫄2", "세모", "쫄4"])
+        self.assertEqual(card[1]["parts"], [("1 가짜악사", None), ("2 ❌놓침", "bad")])
+        self.assertEqual(card[1]["count"], "놓침 1")
+        self.assertEqual(card[2]["parts"], [("1 가짜도적", "owner")])
+        self.assertEqual(card[0]["count"], "2/2 ✓")
+
+    def test_log_owner_from_meta_not_raid_facts(self):
+        """화면은 raid_facts.json(주인 없음)을 facts 로 넘기므로 meta.factsPlayer 에서 주인을 찾아야 함."""
+        self.assertEqual(U.log_owner({"factsPlayer": "가짜도적-서버"}, {"roster": []}), "가짜도적")
+        self.assertEqual(U.log_owner({"playerIdentityCounts": {"가짜도적": 12}, "playerIdentityAmbiguous": False}, {}), "가짜도적")
+        self.assertEqual(U.log_owner({"playerIdentityCounts": {"가짜도적": 3, "가짜악사": 2}}, {}), "")
+        self.assertEqual(U.log_owner({"playerIdentityCounts": {"가짜도적": 3}, "playerIdentityAmbiguous": True}, {}), "")
+        self.assertEqual(U.log_owner({}, {}), "")
 
     def test_existing_summary_unchanged(self):
         self.assertTrue(self.cr["line"].startswith("차단 5 · 놓침 1"))

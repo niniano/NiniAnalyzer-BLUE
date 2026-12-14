@@ -520,4 +520,7 @@ _u140 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
 assert 'def my_cry_line(' in _u140 and 'def cry_grid_lines(' in _u140 and 'extra.append("절규쫄 " + _g)' in _u140 and 'extra.append("내 차단 " + _mine)' in _u140, '1.4.0: cry per-add grid'
 assert '("1.4.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_order.py').is_file() and (ROOT/'README_1_4_0.md').is_file()
-print('1.4.0 GATE PASS — ulatek cry per-add grid')
+_v140 = (ROOT/'live/v43_layout.py').read_text(encoding='utf-8')
+assert 'def cry_card_lines(' in _u140 and 'def log_owner(' in _u140 and '"cryCard": cry_card_lines(' in _u140, '1.4.0: cry card data'
+assert 'def _cry_card(' in _v140 and '_cry_card(app, result.get("_cryCard") or [], names)' in _v140 and 'lines["_cryCard"]' in _v140, '1.4.0: cry card on screen'
+print('1.4.0 GATE PASS — ulatek cry per-add card')

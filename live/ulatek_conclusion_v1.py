@@ -769,6 +769,35 @@ def cry_grid_lines(cr: dict | None, me: str = "") -> list[str]:
     return out
 
 
+def cry_card_lines(cr: dict | None, me: str = "") -> list[dict]:
+    """「절규 · 쫄(징)별 차단」 카드 (알 운반 카드와 같은 모양): 쫄(징)마다 1 · 2 · 3짤 누가 끊었나.
+
+    꼬리표: bad = 놓침 · wipe = 시전 중 쫄 죽음(–) · owner = 로그 주인 (1.4.0)."""
+    out = []
+    for row in (cr or {}).get("addGrid") or []:
+        parts, miss = [], 0
+        for i, c in enumerate(row["casts"], 1):
+            res = c["result"]
+            tag = "bad" if res == "❌놓침" else ("wipe" if res == "–" else ("owner" if me and res == me else None))
+            miss += res == "❌놓침"
+            parts.append((f"{i} {res}", tag))
+        if parts:
+            n = len(parts)
+            out.append({"head": row["label"], "count": f"놓침 {miss}" if miss else f"{n}/{n} ✓", "parts": parts})
+    return out
+
+
+def log_owner(meta: dict | None, facts: dict | None = None) -> str:
+    """로그 주인 짧은 이름: meta.factsPlayer → facts.player → 원본에서 찾은 주인(하나로 확실할 때만)."""
+    m = meta or {}
+    name = m.get("factsPlayer") or (facts or {}).get("player")
+    if not name and not m.get("playerIdentityAmbiguous"):
+        counts = m.get("playerIdentityCounts") or {}
+        if isinstance(counts, dict) and len(counts) == 1:
+            name = next(iter(counts))
+    return short(name or "")
+
+
 def my_cry_line(cr: dict | None, me: str) -> str | None:
     """로그 주인이 끊은 절규: 몇 라운드 몇 번째 · 전체 몇 번째 · 시각 · 징 · 그 쫄 몇 짤 (1.4.0)."""
     if not me or not cr or not cr.get("ordered"):
@@ -2560,9 +2589,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         extra.append("절규   " + cr["line"])
         if cr["groups"]:
             extra.append("절규조 " + " · ".join(cr["groups"]))
-        for _g in cry_grid_lines(cr, short((facts or {}).get("player") or "")):
+        for _g in cry_grid_lines(cr, log_owner(meta, facts)):
             extra.append("절규쫄 " + _g)
-        _mine = my_cry_line(cr, short((facts or {}).get("player") or ""))
+        _mine = my_cry_line(cr, log_owner(meta, facts))
         if _mine:
             extra.append("내 차단 " + _mine)
         if cr.get("lateLine"):
@@ -2679,6 +2708,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         "lines": {"어디까지": reach, "첫 실수": first, "전멸 원인": cause_line, "딜·힐": dps, "다음 풀": cause["next"]},
         "cause": cause, "hearts": len(hearts), "heartWindows": hearts, "extraLines": extra, "notes": notes,
         "cry": {"kicks": len(cr["kicks"]), "misses": len(cr["misses"]), "byPlayer": cr["byPlayer"], "missNth": cr.get("missNth") or {}, "late": len(cr.get("late") or [])},
+        "cryCard": cry_card_lines(cr, log_owner(meta, facts)) if raw.get("available") else [],
+        "myCry": my_cry_line(cr, log_owner(meta, facts)) if raw.get("available") else None,
         "firstKind": first_kind, "heart1EndHp": h1_hp, "rosterNames": sorted({short(r.get("name")) for r in ((facts or {}).get("roster") or [])}), "heart1Short": h1_short, "doomscale": doom_alive, "stages": ulatek_stages(duration, hearts, p3, result == "kill", mythic), "acidCount": len(acid_done), "deathWindows": {k: len(v) for k, v in dwin.items()},
         "plan": plan,
     }
