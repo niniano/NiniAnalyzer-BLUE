@@ -730,16 +730,47 @@ def cry_review(raw: dict, guid_names: dict | None = None) -> dict:
         rounds.append(f"{r}라운드 {mmss(round_starts[r - 1])} " + " → ".join(
             (x["by"] if x["ok"] else "❌놓침") for x in xs))
     order_line = " · ".join(rounds) if rounds else None
+    # 1.4.0 쫄(징)마다 1 · 2 · 3짤을 누가 끊었는지 한 줄씩 — 차단 조가 쫄(징)별이라 이쪽이 바로 보임
+    add_rows: dict = {}
+    for e in sorted((raw or {}).get("cry") or [], key=lambda x: x["sec"]):
+        a = add_rows.setdefault(e["add"], {"mark": None, "casts": []})
+        if e.get("mark"):
+            a["mark"] = e["mark"]
+        if e["kind"] == "start":
+            if a["casts"] and a["casts"][-1]["result"] is None:
+                a["casts"][-1]["result"] = "–"          # 다음 절규 전에 결과가 없으면 쫄이 시전 중 죽은 것
+            a["casts"].append({"sec": e["sec"], "result": None})
+        elif a["casts"] and a["casts"][-1]["result"] is None:
+            if e["kind"] == "kick":
+                by = names.get(owners.get(e.get("byGuid")), e["by"]) if e.get("byGuid") in owners else e["by"]
+                a["casts"][-1]["result"] = by
+            elif e["kind"] == "done":
+                a["casts"][-1]["result"] = "❌놓침"
+    add_grid = []
+    for n, (key, a) in enumerate(add_rows.items(), 1):
+        casts = [dict(c, result=c["result"] or "–") for c in a["casts"]]
+        add_grid.append({"label": a["mark"] or f"쫄{n}", "casts": casts})
     return {"kicks": kicks, "misses": misses, "byPlayer": dict(who), "groups": groups, "missNth": dict(miss_nth),
             "late": late, "lateLine": late_txt, "castSecs": cast_secs,
-            "ordered": ordered, "roundStarts": round_starts, "orderLine": order_line,
+            "ordered": ordered, "roundStarts": round_starts, "orderLine": order_line, "addGrid": add_grid,
             "line": (f"차단 {len(kicks)} · 놓침 {len(misses)}"
                      + (" (" + ", ".join(_miss_txt(m) for m in misses[:4]) + ")" if misses else "")
                      + (" · 차단자 " + ", ".join(f"{k} {v}" for k, v in who.most_common(6)) if who else ""))}
 
 
+def cry_grid_lines(cr: dict | None, me: str = "") -> list[str]:
+    """쫄(징)마다 「별   1 누구 · 2 누구 · 3 ❌놓침」 (1.4.0 · 로그 주인을 알면 (나))."""
+    out = []
+    for row in (cr or {}).get("addGrid") or []:
+        cells = [f"{i} {c['result']}" + (" (나)" if me and c["result"] == me else "")
+                 for i, c in enumerate(row["casts"], 1)]
+        if cells:
+            out.append(f"{row['label']:<4} " + " · ".join(cells))
+    return out
+
+
 def my_cry_line(cr: dict | None, me: str) -> str | None:
-    """로그 주인이 끊은 절규: 몇 라운드 몇 번째 · 전체 몇 번째 · 시각 · 징 · 그 쫄 몇 짤 (2026-12-14)."""
+    """로그 주인이 끊은 절규: 몇 라운드 몇 번째 · 전체 몇 번째 · 시각 · 징 · 그 쫄 몇 짤 (1.4.0)."""
     if not me or not cr or not cr.get("ordered"):
         return None
     mine = [x for x in cr["ordered"] if x.get("ok") and x.get("by") == me]
@@ -2529,8 +2560,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         extra.append("절규   " + cr["line"])
         if cr["groups"]:
             extra.append("절규조 " + " · ".join(cr["groups"]))
-        if cr.get("orderLine"):
-            extra.append("절규순서 " + cr["orderLine"])
+        for _g in cry_grid_lines(cr, short((facts or {}).get("player") or "")):
+            extra.append("절규쫄 " + _g)
         _mine = my_cry_line(cr, short((facts or {}).get("player") or ""))
         if _mine:
             extra.append("내 차단 " + _mine)

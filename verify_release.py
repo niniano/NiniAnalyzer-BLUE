@@ -517,7 +517,7 @@ print('1.3.0 GATE PASS — kithix mass-death cause · P2 phase evidence · rogue
 
 # 1.4.0: 울라텍 2심장 절규 라운드별 차단 순서 · 로그 주인이 몇 번째 끊었는지
 _u140 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
-assert 'def my_cry_line(' in _u140 and 'extra.append("절규순서 " + cr["orderLine"])' in _u140 and 'extra.append("내 차단 " + _mine)' in _u140, '1.4.0: cry order lines'
+assert 'def my_cry_line(' in _u140 and 'def cry_grid_lines(' in _u140 and 'extra.append("절규쫄 " + _g)' in _u140 and 'extra.append("내 차단 " + _mine)' in _u140, '1.4.0: cry per-add grid'
 assert '("1.4.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_order.py').is_file() and (ROOT/'README_1_4_0.md').is_file()
-print('1.4.0 GATE PASS — ulatek cry interrupt order')
+print('1.4.0 GATE PASS — ulatek cry per-add grid')

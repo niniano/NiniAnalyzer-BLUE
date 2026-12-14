@@ -1,4 +1,4 @@
-"""1.4.0 울라텍 2심장 고통스러운 절규: 라운드 · 차단 순서 · 로그 주인 몇 번째 (가짜 이름 · 합성 이벤트)."""
+"""1.4.0 울라텍 2심장 고통스러운 절규: 쫄(징)별 1·2·3짤 차단자 · 라운드 순서 · 로그 주인 몇 번째 (가짜 이름 · 합성 이벤트)."""
 import sys
 import unittest
 from pathlib import Path
@@ -42,6 +42,21 @@ class UlatekCryOrder(unittest.TestCase):
                          "1라운드 4번째 (전체 4번째 · 4:38 · 그 쫄 1짤) · 2라운드 1번째 (전체 5번째 · 4:52 · 그 쫄 2짤)")
         self.assertEqual(U.my_cry_line(self.cr, "가짜사냥꾼"), "없음 (절규 6번 중)")
         self.assertIsNone(U.my_cry_line(self.cr, ""))
+
+    def test_grid_per_add(self):
+        lines = U.cry_grid_lines(self.cr, "가짜도적")
+        self.assertEqual(lines, [
+            "별    1 가짜전사 · 2 가짜사제",
+            "쫄2   1 가짜악사 · 2 ❌놓침",
+            "세모   1 가짜도적 (나)",
+            "쫄4   1 가짜사제",
+        ])
+
+    def test_add_dying_mid_cast_is_dash(self):
+        raw = {"available": True, "cry": [ev(10, "start", "B1", mark="엑스"), ev(11, "kick", "B1", by="가짜전사", mark="엑스"),
+                                          ev(26, "start", "B1", mark="엑스"), ev(42, "start", "B1", mark="엑스"),
+                                          ev(43, "kick", "B1", by="가짜악사", mark="엑스")]}
+        self.assertEqual(U.cry_grid_lines(U.cry_review(raw, {})), ["엑스   1 가짜전사 · 2 – · 3 가짜악사"])
 
     def test_existing_summary_unchanged(self):
         self.assertTrue(self.cr["line"].startswith("차단 5 · 놓침 1"))
