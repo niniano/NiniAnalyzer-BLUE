@@ -248,7 +248,8 @@ SPECS: dict[int, dict] = {
         #   황폐 1304948: 암흑 황폐 뒤 탱 디버프 · 2중첩 = 도발 교대 놓침 (다른 공대 킬 1개에서도 나옴)
         #   형언할 수 없는 공포 1304045 → 압도적인 공포 1304046 대상이 리치의 혼(49039)·영원한 결의(104773):
         #   인벤 「이 공포 타이밍에 쓰면 바로 터져서 공대 전멸」 · 영웅 10/16 2트: 대상 아닌 사람이 쓴 결의는 아무 일 없음 → 대상 본인만 ⚠
-        "raw_checks": {"stack": {1308875: ("무효화", 2, 3)}, "tankStack": {1304948: ("암흑 황폐", 2)},
+        "raw_checks": {"phase2Spell": 1305427,  # 마지막 빛: 실제 2페 전환 기준 (리아드린 시전)
+                       "stack": {1308875: ("무효화", 2, 3)}, "tankStack": {1304948: ("암흑 황폐", 2)},
                        "fear": (1304045, 1304046), "fearImmune": {49039: "리치의 혼", 104773: "영원한 결의"}},
         "hardInCollapse": True,   # V1.7
         # V1.8: 「기믹 수행 체크」 칸 (엔진 기믹 규칙이 없는 보스용 · 사망·동시 피격·raw 중첩만 · 붕괴 뒤 사망은 안 셈)
@@ -496,7 +497,8 @@ def _ts_of(text: str):
 
 def scan_raw_checks(raw_path, start_ts: str, checks: dict | None) -> dict:
     """V1.6 · 보스별 추가 raw 확인 (중첩 디버프 · 탱 중첩 · 공포 구간 · 공포 중 면역기). 판정 재료만 모은다."""
-    out = {"available": False, "stack": {}, "tankStack": [], "fear": [], "fearImmune": [], "ownerCd": []}
+    out = {"available": False, "stack": {}, "tankStack": [], "fear": [], "fearImmune": [], "ownerCd": [],
+           "phase2Start": None}
     p = Path(raw_path)
     checks = checks or {}
     start = _ts_of(start_ts)
@@ -508,7 +510,10 @@ def scan_raw_checks(raw_path, start_ts: str, checks: dict | None) -> dict:
     fear_ids = {int(x) for x in (fear_cfg if isinstance(fear_cfg, (tuple, list, set)) else (fear_cfg,)) if x}
     immune = {int(k): v for k, v in (checks.get("fearImmune") or {}).items()}
     owner_ids = {int(k) for k in (checks.get("ownerCd") or {})}
+    phase2_id = int(checks.get("phase2Spell") or 0)
     want = set(stack_ids) | set(tank_ids) | set(immune) | fear_ids | owner_ids
+    if phase2_id:
+        want.add(phase2_id)
     toks = [f",{i},".encode() for i in want]
     fear_on: dict[str, set] = {}
     fear_spans: list[list[float]] = []
@@ -532,6 +537,10 @@ def scan_raw_checks(raw_path, start_ts: str, checks: dict | None) -> dict:
                     continue
                 sec = round((t - start).total_seconds(), 3)
                 who = short(f[6])
+                if sid == phase2_id and ev == "SPELL_CAST_SUCCESS":
+                    if out["phase2Start"] is None or sec < out["phase2Start"]:
+                        out["phase2Start"] = sec
+                    continue
                 if sid in owner_ids and ev == "SPELL_CAST_SUCCESS":
                     try:
                         mine = f[1].startswith("Player") and int(f[3], 16) & 0x1
@@ -593,7 +602,7 @@ def hp_at(hp: list | None, sec) -> float | None:
 
 # ---------------------------------------------------------------- 단계 · 사망 구간
 
-def stages(spec: dict, facts: dict, duration: float, kill: bool) -> list[dict]:
+def stages(spec: dict, facts: dict, duration: float, kill: bool, *, phase2_start=None) -> list[dict]:
     st = spec.get("stages") or {}
     d = float(duration or 0)
     bounds: list[tuple[str, float]] = []
@@ -604,11 +613,19 @@ def stages(spec: dict, facts: dict, duration: float, kill: bool) -> list[dict]:
                 continue
             ts = cast_times(facts, (sid,), gap=float(st.get("gap") or 20), chain=True)   # V1.7
             t = ts[int(nth) - 1] + float(off) if len(ts) >= int(nth) else None
+            # Kith'ix: Last Light (1305427) succeeds at the actual P2 transition.
+            # Older snapshots fall back to first Eightfold Eclipse minus 4 seconds.
+            if spec.get("name") == "키식스" and label == "2단계" and phase2_start is not None:
+                t = float(phase2_start)
             bounds.append((label, max(0.0, t) if t is not None else None))
         # 뒤 단계가 앞 단계보다 먼저 잡히면 (예: 2단계가 3웨이브 전에) 빈 단계는 건너뛴다
         last = -1.0
         fixed = []
         for label, t in bounds:
+            # A late P1 wave signal must not override a verified Last Light transition.
+            if (spec.get("name") == "키식스" and phase2_start is not None
+                    and label != "2단계" and t is not None and t > float(phase2_start)):
+                t = None
             if t is not None and t < last:
                 t = None
             if t is not None:
@@ -869,7 +886,7 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
     roster = facts.get("roster") or []
     healers = {short(r.get("name")) for r in roster if int(r.get("specID") or 0) in HEALER_SPECS}
     deaths = deaths_of(facts)
-    chips = stages(spec, facts, duration, kill)
+    chips = stages(spec, facts, duration, kill, phase2_start=(rawc or {}).get("phase2Start"))
     cur = next((c for c in chips if c["status"] == "fail"), None) or (chips[-1] if chips else None)
     end_hp = hp[-1][1] if hp else None
     hp_txt = f" · 보스 HP {end_hp:.1f}%" if end_hp is not None and not kill else ""

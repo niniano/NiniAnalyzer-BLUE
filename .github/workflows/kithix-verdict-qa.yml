@@ -1,0 +1,48 @@
+name: Kithix phase and cooldown verdict audit
+on:
+  push:
+    branches: [main, 'audit/**']
+    paths:
+      - 'live/boss_guides_v1.py'
+      - 'live/boss_registry.py'
+      - 'tests/test_kithix_audit_20261214.py'
+      - 'tests/test_kithix_gold_hold_20261214.py'
+      - '.github/workflows/kithix-verdict-qa.yml'
+  pull_request:
+    paths:
+      - 'live/boss_guides_v1.py'
+      - 'live/boss_registry.py'
+      - 'tests/test_kithix_audit_20261214.py'
+      - 'tests/test_kithix_gold_hold_20261214.py'
+      - '.github/workflows/kithix-verdict-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  safety:
+    runs-on: ubuntu-latest
+    timeout-minutes: 9
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile Kithix verdict modules
+        run: python -m py_compile live/boss_guides_v1.py live/boss_registry.py tests/test_kithix_audit_20261214.py
+      - name: Kithix encounter ID, raw phase signal, and verdict safety
+        run: python -m unittest tests.test_kithix_audit_20261214 -v
+      - name: Check GOLD-only deliberate P2 cooldown holding
+        run: |
+          if test -f tests/test_kithix_gold_hold_20261214.py; then
+            python -m unittest tests.test_kithix_gold_hold_20261214 -v
+          fi
+      - name: GOLD legacy regression (when available)
+        run: |
+          if test -f tests/test_v48_kithix.py; then
+            python -m unittest tests.test_v48_kithix -v
+          fi
+          if test -f tests/test_v50_kithix_mythic.py; then
+            python -m unittest tests.test_v50_kithix_mythic -v
+          fi

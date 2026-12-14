@@ -17,6 +17,7 @@ BOSS_REGISTRY: dict[int, dict[str, str]] = {
     3470: {"key": "nekzali", "slug": "nekzali", "name": "영혼살무사 네크잘리"},
     3492: {"key": "ulatek", "slug": "ulatek", "name": "울라텍"},
     3497: {"key": "lost_explorers", "slug": "lost_explorers", "name": "길 잃은 탐험가"},
+    3513: {"key": "kithix", "slug": "kithix", "name": "키식스"},
 }
 
 
