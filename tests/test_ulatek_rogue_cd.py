@@ -26,9 +26,9 @@ class UlatekCooldownReferenceTests(unittest.TestCase):
         rows = {x["key"]: x for x in assess()}
         self.assertEqual(rows["p3_sb_1"]["status"], "ok")
         self.assertEqual(rows["p3_sb_2"]["status"], "ok")
-        self.assertEqual(rows["h3_sb"]["status"], "cand")
+        self.assertEqual(rows["h3_sb"]["status"], "ok")
         self.assertAlmostEqual(rows["h3_sb"]["referenceSec"] - rows["h3_sb"]["sec"], 5.98, places=2)
-        self.assertIn("효과/피해 손실은 미확정", rows["h3_sb"]["text"])
+        self.assertIn("손실/실수 판정 안 함", rows["h3_sb"]["text"])
         self.assertTrue(all(x["observationOnly"] for x in rows.values()))
 
     def test_kill_before_third_heart_is_not_a_missed_cast(self):
@@ -72,7 +72,7 @@ class UlatekCooldownReferenceTests(unittest.TestCase):
         self.assertEqual(result["collapseLink"]["status"], "unknown")
         checks = [x for x in result["checks"] if x["key"].startswith("ulatek_sb_reference_")]
         self.assertEqual(len(checks), 3)
-        self.assertEqual([x["referenceStatus"] for x in checks], ["ok", "ok", "cand"])
+        self.assertEqual([x["referenceStatus"] for x in checks], ["ok", "ok", "ok"])
         self.assertEqual([x["rawStatus"] for x in checks], ["observed", "observed", "observed"])
         self.assertTrue(all(x["informational"] and x["observationOnly"] for x in checks))
         self.assertTrue(all(x["status"] != "failed" for x in checks))
