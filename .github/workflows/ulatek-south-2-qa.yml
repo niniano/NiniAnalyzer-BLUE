@@ -1,0 +1,45 @@
+name: Ulatek 2-shield south tactic QA
+on:
+  push:
+    branches: [main, 'fix/**']
+    paths:
+      - 'live/raid_plans.py'
+      - 'live/raid_plans.json'
+      - 'live/ulatek_conclusion_v1.py'
+      - 'live/raid_rules/3492.json'
+      - 'tests/test_ulatek_south_two_20261215.py'
+      - '.github/workflows/ulatek-south-2-qa.yml'
+  pull_request:
+    paths:
+      - 'live/raid_plans.py'
+      - 'live/raid_plans.json'
+      - 'live/ulatek_conclusion_v1.py'
+      - 'live/raid_rules/3492.json'
+      - 'tests/test_ulatek_south_two_20261215.py'
+      - '.github/workflows/ulatek-south-2-qa.yml'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile source and parse JSON
+        run: |
+          python -m py_compile live/raid_plans.py live/ulatek_conclusion_v1.py tests/test_ulatek_south_two_20261215.py
+          python -m json.tool live/raid_rules/3492.json > /dev/null
+          if test -f live/raid_plans.json; then python -m json.tool live/raid_plans.json > /dev/null; fi
+      - name: Check two-shield tactics and legacy cases
+        run: |
+          python -m unittest tests.test_ulatek_south_two_20261215 -v
+          if test -f tests/test_v5415_raid_plans_south.py; then
+            python -m unittest tests.test_v5415_raid_plans_south -v
+          fi
+      - name: Validate encounter rules
+        run: |
+          if test -f tools/validate_raid_rules.py; then python tools/validate_raid_rules.py; fi
