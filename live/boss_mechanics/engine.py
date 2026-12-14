@@ -9595,6 +9595,90 @@ def _append_bloodlust_observation(review: dict | None, events: Iterable[dict], *
 
 
 
+def _append_ulatek_shadow_blades_reference(review: dict | None, events: Iterable[dict], *, source_kind: str) -> dict | None:
+    """Subtlety per-player cooldown *observations*; never a boss-mechanic failure.
+
+    Actor specialization is inferred only from the unique Shadow Blades cast ID.
+    Without that positive observation we do not invent a missing cast or player.
+    Phase 3 comparison uses the published top-50 median relative to observed H2,
+    NOT a verified phase transition. H3 uses the actual heart aura start.
+    """
+    if not review or review.get("bossKey") != "ulatek":
+        return review
+    from ..ulatek_rogue_cd import SHADOW_BLADES_ID, evaluate_ulatek_p3_h3
+    enc = review.get("encounter") or {}
+    if safe_int(enc.get("difficultyID")) != 16:
+        return review
+
+    by_actor = {}
+    for row in events:
+        if not isinstance(row, dict) or row.get("sec") is None:
+            continue
+        if safe_int(row.get("spellID") or row.get("abilityGameID")) != SHADOW_BLADES_ID:
+            continue
+        if not _is_completed_cast(row):
+            continue
+        actor = str(row.get("sourceName") or "").strip().strip('"')
+        if not actor:
+            continue
+        try:
+            sec = float(row["sec"])
+        except (TypeError, ValueError):
+            continue
+        by_actor.setdefault(actor, []).append(sec)
+    if not by_actor:
+        return review
+
+    obs = review.setdefault("observations", {})
+    hearts = obs.get("heartWindows") or []
+    checks = [dict(x) if isinstance(x, dict) else x for x in review.get("checks") or []]
+    checks = [x for x in checks
+              if not (isinstance(x, dict) and str(x.get("key") or "").startswith("ulatek_sb_reference_"))]
+    samples = []
+    for index, (actor, casts) in enumerate(sorted(by_actor.items()), 1):
+        assessments = evaluate_ulatek_p3_h3(
+            encounter_id=safe_int(enc.get("encounterID")),
+            difficulty=safe_int(enc.get("difficultyID")),
+            spec_id=261,
+            duration=enc.get("durationSec"),
+            shadow_blades_casts=casts,
+            heart_windows=hearts,
+        )
+        if not assessments:
+            continue
+        display_actor = actor.split("-")[0]
+        for item in assessments:
+            summary = f"{display_actor} · {item['text']}"
+            check = {
+                "key": f"ulatek_sb_reference_{index}_{item['key']}",
+                "title": item["label"] + " · 상위 50명 참고",
+                "status": "observed" if item["status"] == "ok" else "unknown",
+                "rawStatus": item["status"],
+                "informational": True,
+                "observationOnly": True,
+                "evidenceLevel": EVIDENCE_CANDIDATE if item["status"] != "na" else EVIDENCE_UNAVAILABLE,
+                "displayValue": ("일치" if item["status"] == "ok"
+                                 else "검토 후보" if item["status"] == "cand" else "미도달/자료 부족"),
+                "summary": summary,
+                "sec": item["sec"],
+                "referenceSec": item["referenceSec"],
+                "source": item["source"],
+                "ids": {"spellIDs": [SHADOW_BLADES_ID]},
+            }
+            checks.append(check)
+            samples.append({"player": display_actor, **item})
+    obs["subtletyShadowBladesReference"] = {
+        "source": "wowutils-2026-12-14-top50-saved-page",
+        "sourceKind": source_kind,
+        "observationOnly": True,
+        "note": "실제 페이즈/버프 피해를 검증하지 않은 상위권 참고. 첫/둘째 3페 어칼은 H2 기준 추정. 3심장만 실제 심장 노출 시작 기준.",
+        "checks": samples,
+    }
+    review["checks"] = checks
+    # Keep primary verdict / firstMistake / collapseLink unchanged.
+    return review
+
+
 def analyze_events(events: Iterable[dict], encounter: dict, *, source_kind: str = "normalized", supplemental: dict | None = None) -> dict | None:
     rule = _rule_for_encounter(encounter)
     if not rule:
@@ -9623,7 +9707,8 @@ def analyze_events(events: Iterable[dict], encounter: dict, *, source_kind: str 
         review = _analyze_ulatek(event_rows, encounter, rule, source_kind=source_kind, supplemental=supplemental)
     elif boss_key == "nymrissa":
         review = _analyze_nymrissa(event_rows, encounter, rule, source_kind=source_kind)
-    return _append_bloodlust_observation(review, event_rows, source_kind=source_kind)
+    review = _append_bloodlust_observation(review, event_rows, source_kind=source_kind)
+    return _append_ulatek_shadow_blades_reference(review, event_rows, source_kind=source_kind)
 
 
 def analyze_raw_try(raw_path: Path | str, encounter: dict) -> dict | None:
