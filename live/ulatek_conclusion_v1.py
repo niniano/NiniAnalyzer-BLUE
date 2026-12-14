@@ -2115,10 +2115,65 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                                   "tops": sorted(srcs.items(), key=lambda kv: -kv[1])[:3],
                                   "dmg8": float(d0.get("damage8s") or 0), "doomFollow": len(foll),
                                   "doomLast": float(foll[-1].get("sec") or t0)}
+    # 2026-12-14 35트: 첫 탱커 8:02, 마지막 탱커 8:37,
+    # 마지막 사망 직후 8:43 막을 수 없는 분노. 기존 3~20초 단일 사망
+    # 탐색으로 놓치는 경우다. **두 실제 사망 + 후속 분노**만 정보성 연쇄로 연결.
+    # 첫 분노(7:34)는 이 뒤 붕괴의 자동 원인으로 사용하지 않는다.
+    if (tank_chain is None and result != "kill" and _col0 is not None
+            and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain or _cry_root)):
+        _tank_spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
+        _tank_deaths = []
+        for _d in deaths:
+            try:
+                _specid = int(_tank_spec.get(short(_d.get("name"))) or 0)
+                _t = float(_d.get("sec"))
+            except (TypeError, ValueError):
+                continue
+            if _specid in TANK_SPECS and _t <= float(_col0) + 8:
+                _tank_deaths.append(_d)
+        _tank_deaths.sort(key=lambda x: float(x["sec"]))
+        _returns = (facts or {}).get("playerReturns") or []
+        _rage_times = sorted(float(x) for x in (raw.get("rage") or []) if x is not None)
+        for _second in reversed(_tank_deaths):
+            _s2 = float(_second["sec"])
+            if not float(_col0) - 8.0 <= _s2 <= float(_col0) + 5.0:
+                continue
+            _after_rage = next((r for r in _rage_times if _s2 <= r <= _s2 + 10.0), None)
+            if _after_rage is None:
+                continue
+            for _first in reversed(_tank_deaths):
+                _s1 = float(_first["sec"])
+                if _s1 >= _s2 or _s2 - _s1 > 60.0:
+                    continue
+                _name1 = short(_first.get("name"))
+                _name2 = short(_second.get("name"))
+                if _name1 == _name2:
+                    continue
+                # A battle-resurrection offer is not a real return. Only successful
+                # player action after death (raid_facts.playerReturns) negates the chain.
+                _revived = any(
+                    short(x.get("playerName")) == _name1
+                    and _s1 <= float(x.get("sec") or -1) <= _after_rage
+                    for x in _returns if isinstance(x, dict))
+                if _revived:
+                    continue
+                tank_chain = {"sec": _s1, "name": _name1, "secondSec": _s2,
+                              "secondName": _name2, "rageAt": _after_rage, "dual": True,
+                              "tops": [], "dmg8": float(_first.get("damage8s") or 0),
+                              "next": "tank_death"}
+                break
+            if tank_chain is not None:
+                break
+
     if _cry_root:
         first = (f"{stage_at(_cry_root['sec'], hearts, p3)} {mmss(_cry_root['sec'])} 고통스러운 절규 {_cry_root['n']}번 못 끊음"
                  + (" (" + "·".join(f"{x}짤" for x in _cry_root["nth"] if x) + ")" if any(_cry_root["nth"]) else "") + " [확정]")
         first_kind = "anguished_cry"
+    elif tank_chain and tank_chain.get("dual"):
+        first = (f"{stage_at(tank_chain['sec'], hearts, p3)} {mmss(tank_chain['sec'])} 탱 {tank_chain['name']} 사망"
+                 f" → {mmss(tank_chain['secondSec'])} 탱 {tank_chain['secondName']} 사망"
+                 f" → {mmss(tank_chain['rageAt'])} 막을 수 없는 분노 [추정]")
+        first_kind = "tank_death_chain"
     elif tank_chain:
         _src = " · ".join(f"{n} {v / 10000:.0f}만" for n, v in tank_chain["tops"])
         first = (f"{stage_at(tank_chain['sec'], hearts, p3)} {mmss(tank_chain['sec'])} 탱 사망 · {tank_chain['name']}"
@@ -2219,6 +2274,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                            + (f" → 막을 수 없는 분노 {len(rage_mid)}회" if rage_mid else "")
                            + f" → 붕괴{top_txt} ({mmss(col_start)})"),
                  "next": NEXT[tank_chain["next"]]}
+        if tank_chain.get("dual"):
+            cause["code"] = "TANK_DEATH_CHAIN"
+            cause["label"] = (f"탱 {tank_chain['name']} {mmss(tank_chain['sec'])} 사망"
+                              f" → 탱 {tank_chain['secondName']} {mmss(tank_chain['secondSec'])} 사망"
+                              f" → {mmss(tank_chain['rageAt'])} 막을 수 없는 분노"
+                              f" → 공대 붕괴 {mmss(col_start)} [선후 관계 관측 · 탱킹 공백 인과 추정]")
         if tank_chain.get("doomFollow"):   # 1.0.34 탱이 붕괴 첫 사망 · 그 뒤 파멸비늘이 줄줄이
             cause["label"] = (f"탱 {tank_chain['name']} 약화된 파멸비늘에 사망 {mmss(tank_chain['sec'])}"
                               + (f" (8초 {tank_chain['dmg8'] / 10000:.0f}만)" if tank_chain["dmg8"] else "")
