@@ -72,9 +72,13 @@ class UlatekCooldownReferenceTests(unittest.TestCase):
         self.assertEqual(result["collapseLink"]["status"], "unknown")
         checks = [x for x in result["checks"] if x["key"].startswith("ulatek_sb_reference_")]
         self.assertEqual(len(checks), 3)
-        self.assertEqual([x["rawStatus"] for x in checks], ["ok", "ok", "cand"])
+        self.assertEqual([x["referenceStatus"] for x in checks], ["ok", "ok", "cand"])
+        self.assertEqual([x["rawStatus"] for x in checks], ["observed", "observed", "observed"])
         self.assertTrue(all(x["informational"] and x["observationOnly"] for x in checks))
         self.assertTrue(all(x["status"] != "failed" for x in checks))
+        from live.boss_mechanics.engine import render_review
+        self.assertIn("3심장", render_review(result))
+        self.assertIn("관측", render_review(result))
         result = _append_ulatek_shadow_blades_reference(result, events, source_kind="raw")
         self.assertEqual(len([x for x in result["checks"] if x["key"].startswith("ulatek_sb_reference_")]), 3)
 
