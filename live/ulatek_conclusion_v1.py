@@ -1731,6 +1731,10 @@ def south_review(raw: dict, duration: float, plan: dict | None = None) -> dict |
     # 실제로 한 방식 (로그로 판단 · 계획과 상관없이)
     if swarm and not broken:
         actual = "big_first"
+    elif len(broken) == 2 and len(eggs) >= 4:
+        # 정확히 2개를 깬 방식은 남은 알에서 산란무리가 나올 수 있다.
+        # 이 정보만으로 큰 알 픽업 순서를 확정할 수는 없다.
+        actual = "shield_two_then_big"
     elif broken and not swarm:
         actual = "shield_first"
     elif broken and swarm:
@@ -1741,6 +1745,12 @@ def south_review(raw: dict, duration: float, plan: dict | None = None) -> dict |
     verdict = None
     if tactic == "shield_first":
         verdict = "bad" if swarm else ("ok" if broken else None)
+    elif tactic == "shield_two_then_big":
+        # 월요일 공대는 4개 중 2개만 처리한다. 남은 2개에서 산란무리/유체가
+        # 나오는 것은 전술 위반이 아니다. 산성 배출/유체 처치는 별도 경고.
+        # 일부 알만 수집된 자료라면 잘못 실패로 단정하지 않는다.
+        if len(eggs) >= 4:
+            verdict = "ok" if len(broken) >= 2 else ("bad" if swarm else None)
     elif tactic == "big_first" and ooze:
         verdict = "bad" if acid_n else ("ok" if len(dead) == len(ooze) else None)
     line = f"보호막 알 {len(eggs)}개 · 깸 {len(broken)}" + (f" ({mmss(broken[0])}~{mmss(broken[-1])})" if broken else "")
@@ -1754,14 +1764,19 @@ def south_review(raw: dict, duration: float, plan: dict | None = None) -> dict |
                 line += f" · 광폭(산성 배출) {acid_n}마리 ⚠"
     if actual:
         line += " | 실제 " + ({"big_first": "2번처럼 (보호막 알 안 깨고 큰 알 먼저)",
+                               "shield_two_then_big": "보호막 알 2개 깸 (큰 알과의 선후는 별도 확인)",
                                "shield_first": "1번처럼 (보호막 알 먼저 깸)",
                                "mixed": "섞임 (보호막 알 일부만 깨고 큰 알)"}[actual])
     if tactic:
         line += f" | 계획 {RP.SOUTH_TACTICS[tactic]}"
         if verdict == "bad" and tactic == "shield_first":
             line += " ⚠ 보호막 알이 남은 채 큰 알을 집음"
+        elif verdict == "bad" and tactic == "shield_two_then_big":
+            line += " ⚠ 보호막 알 2개 처리 미확인"
         elif verdict == "ok":
             line += " ✅"
+            if tactic == "shield_two_then_big":
+                line += " (2개 이상 처리 확인 · 큰 알 선후는 추가 검수)"
     return {"eggs": len(eggs), "broken": len(broken), "carried": len(carried), "swarm": len(swarm),
             "swarmAt": swarm[0] if swarm else None, "ooze": len(ooze), "oozeDead": len(dead), "oozeEnraged": acid_n,
             "tactic": tactic, "actual": actual, "verdict": verdict, "line": line}
@@ -2623,7 +2638,10 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     if sr:
         extra.append("남쪽   " + sr["line"])
         if sr["verdict"] == "bad":
-            notes.insert(0, NEXT["south_shield"] if sr["tactic"] == "shield_first" else NEXT["south_ooze"])
+            notes.insert(0, NEXT["south_shield"] if sr["tactic"] in ("shield_first", "shield_two_then_big") else NEXT["south_ooze"])
+        # 계획 준수와 잔여 유체 관리 실패는 별개의 피드백이다.
+        if sr.get("oozeEnraged") and NEXT["south_ooze"] not in notes:
+            notes.insert(0, NEXT["south_ooze"])
     # V1.9 공대 공략 판정 (신화 공략이라 신화에서만)
     plan = {}
     if rplan:
