@@ -25,10 +25,12 @@ PLAN_FILE_NAME = "raid_plans.json"
 MATCH_MIN = 8
 SOUTH_TACTICS = {
     "shield_first": "1번 보호막 알 먼저",
+    "shield_two_then_big": "보호막 알 2개 처리 → 큰 알",
     "big_first": "2번 큰 알 먼저",
 }
 SOUTH_DESC = {   # 남쪽 구역 = 큰 알 1개 + 보호막 알 2개 (갈래마다)
     "shield_first": "보호막 알 2개를 먼저 깸 → 큰 알 집기 (보호막 알은 다른 사람이 듦) → 같이 가마솥에 넣기 (유체는 넣을 때 나옴)",
+    "shield_two_then_big": "보호막 알 4개 중 2개만 깨고 → 큰 알 집기 (남은 2개는 산란무리·유체로 이어질 수 있음) → 유체는 광폭 전 처리·CC",
     "big_first": "보호막 알은 두고 큰 알부터 집음 → 보호막 알이 산란무리 → 남쪽에서 유체 (유체 광폭 조심)",
 }
 
