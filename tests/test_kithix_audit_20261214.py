@@ -57,9 +57,9 @@ class KithixVerdictSafetyTests(unittest.TestCase):
         ]
         chips = BG.stages(BG.SPECS[BOSS], facts, 398, True, phase2_start=354)
         phase = next(c for c in chips if c["name"] == "2단계")
-        last_wave = next(c for c in chips if c["name"] == "3웨이브")
         self.assertEqual(phase["start"], 354.0)
-        self.assertIsNone(last_wave["start"])
+        # Finished fights intentionally suppress stage chips whose start was not observed.
+        self.assertFalse(any(c["name"] == "3웨이브" for c in chips))
 
     def test_unverified_encounter_id_not_silently_classified(self):
         meta = dict(META, encounterID=3777)
