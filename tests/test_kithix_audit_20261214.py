@@ -52,7 +52,7 @@ class KithixVerdictSafetyTests(unittest.TestCase):
     def test_late_wave_does_not_rewind_confirmed_p2(self):
         facts = dict(FACTS)
         facts["enemyCastSummary"] = [
-            dict(row, times=[5, 125, 365] if row["spellID"] == 1302884 else row["times"])
+            dict(row, times=[5, 125, 370] if row["spellID"] == 1302884 else row["times"])
             for row in FACTS["enemyCastSummary"]
         ]
         chips = BG.stages(BG.SPECS[BOSS], facts, 398, True, phase2_start=354)
