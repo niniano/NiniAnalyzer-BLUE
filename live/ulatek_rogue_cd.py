@@ -6,9 +6,9 @@ local 2026-12-13 kill.  Reference P3 timestamps are aligned to the
 ACTUALLY OBSERVED second-heart start, rather than the raid's wall clock.
 
 For H3, the actual 1299526 heart-window start is authoritative.  If there
-is no third heart, no third-heart "miss" is emitted.  An early H3 cast is a
-candidate to review, not a proven mistake, since buff duration and damage
-overlap are not inferred from cast timestamps alone.
+is no third heart, no third-heart "miss" is emitted.  An early H3 cast is informational, not a mistake: the player may start early
+intentionally to use the buff before the boss dies.  Neither optimal timing nor
+damage loss can be inferred from cast timestamps alone.
 """
 from __future__ import annotations
 
@@ -132,9 +132,9 @@ def evaluate_ulatek_p3_h3(*, encounter_id, difficulty, spec_id, duration,
     actual = min(candidates, key=lambda t: abs(t - start))
     diff = actual - start
     if diff < -HEART3_EARLY_TOLERANCE:
-        status = "cand"
+        status = "ok"
         txt = (f"어칼 {_mmss(actual)} · 실제 3심장 {_mmss(start)}보다 {-diff:.1f}초 먼저 사용 "
-               "· 상위권은 심장 시작에 사용 (효과/피해 손실은 미확정)")
+               "· 조기 사용 관측 (보스 사망 전 어칼 지속시간 활용 목적일 수 있음 · 손실/실수 판정 안 함)")
     else:
         status = "ok"
         txt = f"어칼 {_mmss(actual)} · 실제 3심장 {_mmss(start)}와 {diff:+.1f}초 차이 (정보)"
