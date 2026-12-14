@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.3.0"' in gui
+assert 'PUBLIC_APP_VERSION = "1.4.0"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.3.0"' in iss
+assert '#define AppVersion "1.4.0"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -514,3 +514,10 @@ assert '_append_ulatek_shadow_blades_reference' not in _e130 and not (ROOT/'live
 assert '("1.3.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_3_0_kithix_mechanics.py').is_file() and (ROOT/'qa/test_public_1_3_0_kithix_p2_audit.py').is_file() and (ROOT/'README_1_3_0.md').is_file()
 print('1.3.0 GATE PASS — kithix mass-death cause · P2 phase evidence · rogue-only excluded')
+
+# 1.4.0: 울라텍 2심장 절규 라운드별 차단 순서 · 로그 주인이 몇 번째 끊었는지
+_u140 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
+assert 'def my_cry_line(' in _u140 and 'extra.append("절규순서 " + cr["orderLine"])' in _u140 and 'extra.append("내 차단 " + _mine)' in _u140, '1.4.0: cry order lines'
+assert '("1.4.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
+assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_order.py').is_file() and (ROOT/'README_1_4_0.md').is_file()
+print('1.4.0 GATE PASS — ulatek cry interrupt order')

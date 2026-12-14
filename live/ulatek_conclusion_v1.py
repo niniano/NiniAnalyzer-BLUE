@@ -686,10 +686,11 @@ def cry_review(raw: dict, guid_names: dict | None = None) -> dict:
             by = names.get(owners.get(e.get("byGuid")), e["by"]) if e.get("byGuid") in owners else e["by"]
             st = starts.pop(e["add"], None)
             kicks.append({"sec": e["sec"], "by": by, "mark": e.get("mark"), "nth": e.get("nth"),
-                          "delay": round(e["sec"] - st, 1) if st is not None else None})
+                          "delay": round(e["sec"] - st, 1) if st is not None else None, "startSec": st})
         elif e["kind"] == "done":
             st = starts.pop(e["add"], None)
-            misses.append({"sec": e["sec"], "mark": e.get("mark"), "nth": e.get("nth"), "castSec": round(e["sec"] - st, 1) if st is not None else None})
+            misses.append({"sec": e["sec"], "mark": e.get("mark"), "nth": e.get("nth"), "castSec": round(e["sec"] - st, 1) if st is not None else None,
+                           "startSec": st})
     who = Counter(k["by"] for k in kicks)
     groups = []
     marks = [m for m in GUIDE_GROUPS if any(x.get("mark") == m for x in kicks + misses)]
@@ -704,11 +705,51 @@ def cry_review(raw: dict, guid_names: dict | None = None) -> dict:
     late_txt = (f"늦은 차단({LATE_CRY_SEC:g}초+) {len(late)}번 (" + ", ".join(f"{k['by']} {mmss(k['sec'])} {k['delay']:.1f}초" for k in late[:3])
                 + (" …" if len(late) > 3 else "") + ") · 다른 공대 킬 최대 2.2초 [표시만]") if late else None
     cast_secs = sorted(m["castSec"] for m in misses if m.get("castSec") is not None)
+    # 1.4.0 「2심장 절규를 몇 번째로 끊었나」: 거의 동시에 시작한 절규(6초 안)를 한 라운드로 묶고
+    #   라운드 안 · 전체 차단 순서를 매김 (파멸비늘 4마리가 약 16초마다 · 신화 킬 실측)
+    all_starts = sorted(float(e["sec"]) for e in ((raw or {}).get("cry") or []) if e.get("kind") == "start")
+    round_starts = [c[0] for c in _clusters(all_starts, 6.0)]
+    def _round_of(st):
+        if st is None:
+            return None
+        idx = None
+        for i, r0 in enumerate(round_starts, 1):
+            if float(st) >= r0 - 0.01:
+                idx = i
+        return idx
+    ordered = sorted([dict(k, ok=True) for k in kicks] + [dict(m, ok=False) for m in misses], key=lambda x: x["sec"])
+    pos_in = Counter()
+    for n, x in enumerate(ordered, 1):
+        x["order"] = n
+        x["round"] = _round_of(x.get("startSec"))
+        pos_in[x["round"]] += 1
+        x["posInRound"] = pos_in[x["round"]]
+    rounds = []
+    for r in sorted({x["round"] for x in ordered if x.get("round")}):
+        xs = [x for x in ordered if x.get("round") == r]
+        rounds.append(f"{r}라운드 {mmss(round_starts[r - 1])} " + " → ".join(
+            (x["by"] if x["ok"] else "❌놓침") for x in xs))
+    order_line = " · ".join(rounds) if rounds else None
     return {"kicks": kicks, "misses": misses, "byPlayer": dict(who), "groups": groups, "missNth": dict(miss_nth),
             "late": late, "lateLine": late_txt, "castSecs": cast_secs,
+            "ordered": ordered, "roundStarts": round_starts, "orderLine": order_line,
             "line": (f"차단 {len(kicks)} · 놓침 {len(misses)}"
                      + (" (" + ", ".join(_miss_txt(m) for m in misses[:4]) + ")" if misses else "")
                      + (" · 차단자 " + ", ".join(f"{k} {v}" for k, v in who.most_common(6)) if who else ""))}
+
+
+def my_cry_line(cr: dict | None, me: str) -> str | None:
+    """로그 주인이 끊은 절규: 몇 라운드 몇 번째 · 전체 몇 번째 · 시각 · 징 · 그 쫄 몇 짤 (2026-12-14)."""
+    if not me or not cr or not cr.get("ordered"):
+        return None
+    mine = [x for x in cr["ordered"] if x.get("ok") and x.get("by") == me]
+    if not mine:
+        return f"없음 (절규 {len(cr['ordered'])}번 중)"
+    return " · ".join(
+        (f"{x['round']}라운드 {x['posInRound']}번째" if x.get("round") else "라운드 모름")
+        + f" (전체 {x['order']}번째 · {mmss(x['sec'])}"
+        + (f" · {x['mark']}" if x.get("mark") else "") + (f" · 그 쫄 {x['nth']}짤" if x.get("nth") else "") + ")"
+        for x in mine)
 
 
 def _clusters(times, gap):
@@ -2488,6 +2529,11 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         extra.append("절규   " + cr["line"])
         if cr["groups"]:
             extra.append("절규조 " + " · ".join(cr["groups"]))
+        if cr.get("orderLine"):
+            extra.append("절규순서 " + cr["orderLine"])
+        _mine = my_cry_line(cr, short((facts or {}).get("player") or ""))
+        if _mine:
+            extra.append("내 차단 " + _mine)
         if cr.get("lateLine"):
             extra.append("절규   " + cr["lateLine"])
             notes.append("절규 " + cr["lateLine"])
