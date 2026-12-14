@@ -1,7 +1,11 @@
-"""Kith'ix synthetic audits: phase evidence, identity, legacy verdict, and planned holds."""
+"""1.3.0 키식스 2단계 시작 근거 · 보스 등록 · 기존 판정 (합성 이벤트 · 가짜 이름)."""
+import sys
 import tempfile
 import unittest
 from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
 
 from live import boss_guides_v1 as BG
 from live import boss_registry as BR

@@ -157,6 +157,9 @@ if errorlevel 1 goto FAIL
 echo [CHECK] 1.2.1 timeline tooltip close...
 py -3 -m unittest discover -s qa -p "test_public_1_2_1*.py" -v
 if errorlevel 1 goto FAIL
+echo [CHECK] 1.3.0 kithix mechanics + P2 phase...
+py -3 -m unittest discover -s qa -p "test_public_1_3_0*.py" -v
+if errorlevel 1 goto FAIL
 echo [CHECK] Try mouse-wheel GUI regressions...
 py -3 -m unittest discover -s qa -p test_nini_stage2_2_1_gui_regression.py -v
 if errorlevel 1 goto FAIL
@@ -172,8 +175,8 @@ if errorlevel 1 goto FAIL
 call "%~dp0Build_Installer_Only.cmd" nopause
 if errorlevel 1 goto FAIL
 echo.
-echo [DONE] dist\NiniAnalyzer_Public_1.2.1_Setup_Windows_x64.exe   (give this to guild members)
-echo [DONE] dist\NiniAnalyzer_Public_1.2.1_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
+echo [DONE] dist\NiniAnalyzer_Public_1.3.0_Setup_Windows_x64.exe   (give this to guild members)
+echo [DONE] dist\NiniAnalyzer_Public_1.3.0_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
 pause
 exit /b 0
 :FAIL

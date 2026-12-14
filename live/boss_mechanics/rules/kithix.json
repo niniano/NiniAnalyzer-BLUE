@@ -1,0 +1,183 @@
+{
+  "schemaVersion": 1,
+  "bossKey": "kithix",
+  "displayName": "키식스",
+  "encounterIDs": [
+    3513
+  ],
+  "encounterNameFallbacks": [
+    "키식스",
+    "Kith'ix",
+    "Kithix"
+  ],
+  "difficultyIDs": [
+    15,
+    16
+  ],
+  "deathGroups": {
+    "extinguish": {
+      "label": "소멸 (빛의 은총 못 먹음)",
+      "spellIDs": [
+        1304424
+      ],
+      "windowSec": 3.0,
+      "massMin": 3,
+      "advice": "소멸 8초 시전 중 빛구슬(빛의 은총) 한 사람 하나씩 · 떨어질 원에 미리 들어가기 · 못 먹었으면 면역기 · 강한 생존기."
+    },
+    "suffocation": {
+      "label": "숨막히는 암흑 (빛 밖 질식)",
+      "spellIDs": [
+        1303165,
+        1303257
+      ],
+      "windowSec": 6.0,
+      "massMin": 3,
+      "advice": "암흑이 오면 리아드린의 빛 안으로 · 일월식 파편이 리아드린에 닿을수록 빛이 작아짐 (파편은 탱커 위주로 가로막기)."
+    },
+    "darkFrenzy": {
+      "label": "쫄·알 미처리 → 어둠의 광란",
+      "spellIDs": [
+        1303261
+      ],
+      "windowSec": 6.0,
+      "massMin": 3,
+      "advice": "숨막히는 암흑(기력 100) 전에 쫄과 알을 모두 처치 · 공허술사 먼저, 거한은 공허술사 위로."
+    },
+    "digestive": {
+      "label": "딱정벌레 소화액",
+      "spellIDs": [
+        1302319
+      ],
+      "windowSec": 15.0,
+      "massMin": 3,
+      "advice": "폭탄 딱정벌레는 하나씩 맹독 거한 위로 끌어와 터뜨리기 · 소화액이 사라진 뒤 다음 · 나머지는 제어기로 묶기."
+    },
+    "venomRoar": {
+      "label": "맹독 포효 (맹독 거한)",
+      "spellIDs": [
+        1302914,
+        1302917
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "맹독 거한은 공대에서 떨어뜨려 잡고 포효(두 번 나눠 맞는 피해) 때 개인 생존기 · 거한이 오래 살아 있지 않게."
+    },
+    "nullify": {
+      "label": "무효화 중첩 (2단계)",
+      "spellIDs": [
+        1308877,
+        1308875
+      ],
+      "windowSec": 10.0,
+      "massMin": 3,
+      "advice": "무위 관문은 공대 밖에 서로 떨어뜨려 깔기 · 무위조각 피하기 · 2중첩이면 조각 경로에서 완전히 빠지기 (신화 3중첩 즉사)."
+    },
+    "eclipse": {
+      "label": "여덟 번의 일월식 (2단계)",
+      "spellIDs": [
+        1305876
+      ],
+      "windowSec": 6.0,
+      "massMin": 3,
+      "advice": "2단계 여덟 번의 일월식마다 공대 생존기 · 개인 생존기 배정."
+    },
+    "fearScream": {
+      "label": "압도적인 공포 비명",
+      "spellIDs": [
+        1304047,
+        1304046
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "형언할 수 없는 공포 대상은 6초 안에 공대 밖으로 · 밖에 나간 대상만 해제 · 암흑 속 공포 땐 공대 뎀감."
+    },
+    "tentacle": {
+      "label": "뒤틀린 신체 부위 (촉수)",
+      "spellIDs": [
+        1303685
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "촉수가 나오면 바닥 원을 보고 내려치기 전에 피하기."
+    },
+    "voidScar": {
+      "label": "공허흉터",
+      "spellIDs": [
+        1304950
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "암흑 황폐 자리(공허흉터)는 방 한쪽 가장자리에 모으기 · 밟지 않기."
+    },
+    "voidweave": {
+      "label": "공허술",
+      "spellIDs": [
+        1302336
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "공허술사부터 처치 · 일몰 중첩이 높을 때 공허술 대상이면 개인 생존기."
+    },
+    "voidSwarm": {
+      "label": "공허무리",
+      "spellIDs": [
+        1301668
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "웨이브 시작 공허무리+딱정벌레 줄이 가장 아픈 힐 구간 · 힐 쿨 배정."
+    },
+    "fragment": {
+      "label": "일월식 파편",
+      "spellIDs": [
+        1308674
+      ],
+      "windowSec": 4.0,
+      "massMin": 3,
+      "advice": "일월식 파편은 탱커 위주로 리아드린 앞에서 가로막기 · 맞을 땐 3미터 떨어져 나눠 맞기."
+    },
+    "tankRavage": {
+      "label": "암흑 황폐 (탱)",
+      "spellIDs": [
+        1304946,
+        1304947
+      ],
+      "windowSec": 4.0,
+      "massMin": 2,
+      "advice": "암흑 황폐마다 도발 교대 · 대상 탱커는 공대에서 떨어져 맞기."
+    }
+  },
+  "anchors": {
+    "darknessCastSpellIDs": [
+      1302951
+    ],
+    "extinguishCastSpellIDs": [
+      1304424
+    ],
+    "phase2CastSpellIDs": [
+      1301479
+    ]
+  },
+  "localCalibration": {
+    "mythicSample": {
+      "source": "실제 신화 WCL 보고서 2개 (2026-11) · wcl_mechanic_probe",
+      "pullN": 15,
+      "killN": 3,
+      "wipeN": 12,
+      "wipeCauseCounts": {
+        "digestive": 4,
+        "darkFrenzy_or_suffocation_darkness2": 4,
+        "suffocation_darkness1": 2,
+        "extinguish": 2,
+        "venomRoar": 1
+      },
+      "note": "같은 밤이 두 번 기록된 보고서는 한 번만 셈. 사망의 killingAbility(WCL) · 마지막 피해(raw) 기준. 3명 이상이 같은 기믹으로 묶여 죽은 첫 시점을 전멸 원인으로 봄."
+    }
+  },
+  "sourceNotes": [
+    "2026-12 실제 신화 15풀(킬 3) 실측: 소멸 · 질식 · 어둠의 광란 · 소화액 · 맹독 포효 · 무효화는 사망 기술 ID로 직접 확인.",
+    "킬에서도 소멸 개인 사망(1~3명) · 2단계 무효화 사망(최대 11명)이 있어, 3명 미만 단독 사망은 실패가 아니라 개인 사망으로만 표시.",
+    "맹독 포효 1302914/1302917 은 맹독 거한의 두 갈래 피해 (Ninjarobot 시트) · 여덟 번의 일월식 피해 1305876.",
+    "WCL 정리본에는 피해 이벤트가 없어 사망 원인은 killingAbilityGameID 로만 본다. 원본 로그는 사망 직전 6초 안 마지막 피해 기술."
+  ]
+}

@@ -9595,89 +9595,185 @@ def _append_bloodlust_observation(review: dict | None, events: Iterable[dict], *
 
 
 
-def _append_ulatek_shadow_blades_reference(review: dict | None, events: Iterable[dict], *, source_kind: str) -> dict | None:
-    """Subtlety per-player cooldown *observations*; never a boss-mechanic failure.
+# ---------------------------------------------------------------- 키식스 (3513)
+_KITHIX_DAMAGE_EVENTS = {"SPELL_DAMAGE", "SPELL_PERIODIC_DAMAGE", "SPELL_INSTAKILL", "SPELL_BUILDING_DAMAGE",
+                         "RANGE_DAMAGE", "damage"}
 
-    Actor specialization is inferred only from the unique Shadow Blades cast ID.
-    Without that positive observation we do not invent a missing cast or player.
-    Phase 3 comparison uses the published top-50 median relative to observed H2,
-    NOT a verified phase transition. H3 uses the actual heart aura start.
+
+def _kithix_deaths(rows: list[dict]) -> list[dict]:
+    """Player deaths with the killing ability.
+
+    WCL normalized ``death`` rows carry ``raw.killingAbilityGameID``.  Raw
+    ``UNIT_DIED`` rows have no ability, so the last damage to the same player
+    within 6s is used (2026-12 · 실제 신화 15풀 기준).
     """
-    if not review or review.get("bossKey") != "ulatek":
-        return review
-    from ..ulatek_rogue_cd import SHADOW_BLADES_ID, evaluate_ulatek_p3_h3
-    enc = review.get("encounter") or {}
-    if safe_int(enc.get("difficultyID")) != 16:
-        return review
-
-    by_actor = {}
-    for row in events:
-        if not isinstance(row, dict) or row.get("sec") is None:
-            continue
-        if safe_int(row.get("spellID") or row.get("abilityGameID")) != SHADOW_BLADES_ID:
-            continue
-        if not _is_completed_cast(row):
-            continue
-        actor = str(row.get("sourceName") or "").strip().strip('"')
-        if not actor:
-            continue
+    last_hit: dict[str, tuple[float, int]] = {}
+    out: list[dict] = []
+    for r in rows:
+        ev = str(r.get("event") or "")
         try:
-            sec = float(row["sec"])
+            sec = float(r.get("sec"))
         except (TypeError, ValueError):
             continue
-        by_actor.setdefault(actor, []).append(sec)
-    if not by_actor:
-        return review
-
-    obs = review.setdefault("observations", {})
-    hearts = obs.get("heartWindows") or []
-    checks = [dict(x) if isinstance(x, dict) else x for x in review.get("checks") or []]
-    checks = [x for x in checks
-              if not (isinstance(x, dict) and str(x.get("key") or "").startswith("ulatek_sb_reference_"))]
-    samples = []
-    for index, (actor, casts) in enumerate(sorted(by_actor.items()), 1):
-        assessments = evaluate_ulatek_p3_h3(
-            encounter_id=safe_int(enc.get("encounterID")),
-            difficulty=safe_int(enc.get("difficultyID")),
-            spec_id=261,
-            duration=enc.get("durationSec"),
-            shadow_blades_casts=casts,
-            heart_windows=hearts,
-        )
-        if not assessments:
+        if ev in _KITHIX_DAMAGE_EVENTS and str(r.get("targetType") or "") == "Player":
+            who = str(r.get("destGUID") or r.get("targetID") or r.get("destName") or r.get("targetName") or "")
+            sid = safe_int(r.get("spellID") or r.get("abilityGameID"))
+            if who and sid:
+                last_hit[who] = (sec, sid)
             continue
-        display_actor = actor.split("-")[0]
-        for item in assessments:
-            summary = f"{display_actor} · {item['text']}"
-            check = {
-                "key": f"ulatek_sb_reference_{index}_{item['key']}",
-                "title": item["label"] + " · 상위 50명 참고",
-                "status": "observed" if item["status"] == "ok" else "unknown",
-                "rawStatus": "observed" if item["sec"] is not None else "unavailable",
-                "referenceStatus": item["status"],
-                "informational": True,
-                "observationOnly": True,
-                "evidenceLevel": EVIDENCE_CANDIDATE if item["status"] != "na" else EVIDENCE_UNAVAILABLE,
-                "displayValue": ("일치" if item["status"] == "ok"
-                                 else "검토 후보" if item["status"] == "cand" else "미도달/자료 부족"),
-                "summary": summary,
-                "sec": item["sec"],
-                "referenceSec": item["referenceSec"],
-                "source": item["source"],
-                "ids": {"spellIDs": [SHADOW_BLADES_ID]},
-            }
+        if ev not in {"death", "UNIT_DIED"} or str(r.get("targetType") or "") != "Player":
+            continue
+        ability = safe_int(((r.get("raw") or {}) if isinstance(r.get("raw"), dict) else {}).get("killingAbilityGameID"))
+        if not ability:
+            ability = safe_int(r.get("killingAbilityGameID"))
+        if not ability:
+            who = str(r.get("destGUID") or r.get("targetID") or r.get("destName") or r.get("targetName") or "")
+            hit = last_hit.get(who)
+            if hit and sec - hit[0] <= 6.0:
+                ability = hit[1]
+        out.append({"sec": round(sec, 3), "player": str(r.get("targetName") or r.get("destName") or "").split("-")[0],
+                    "abilityID": ability})
+    return out
+
+
+def _kithix_episodes(deaths: list[dict], groups: dict) -> list[dict]:
+    eps: list[dict] = []
+    for key, g in (groups or {}).items():
+        ids = {safe_int(x) for x in g.get("spellIDs") or []}
+        ds = sorted((d for d in deaths if d.get("abilityID") in ids), key=lambda d: d["sec"])
+        window = float(g.get("windowSec") or 4.0)
+        need = int(g.get("massMin") or 3)
+        i = 0
+        while i < len(ds):
+            j = i
+            while j + 1 < len(ds) and ds[j + 1]["sec"] - ds[i]["sec"] <= window:
+                j += 1
+            if j - i + 1 >= need:
+                eps.append({"key": key, "label": g.get("label") or key, "sec": ds[i]["sec"], "count": j - i + 1,
+                            "players": [d["player"] for d in ds[i:j + 1]], "advice": g.get("advice") or ""})
+                i = j + 1
+            else:
+                i += 1
+    return sorted(eps, key=lambda x: (x["sec"], -x["count"]))
+
+
+def _analyze_kithix(events: Iterable[dict], encounter: dict, rule: dict, *, source_kind: str) -> dict:
+    rows = sorted((dict(x) for x in events if x.get("sec") is not None), key=lambda x: float(x.get("sec") or 0))
+    groups = rule.get("deathGroups") or {}
+    by_spell = {safe_int(s): k for k, g in groups.items() for s in (g.get("spellIDs") or [])}
+    anchors = rule.get("anchors") or {}
+
+    def cast_secs(key):
+        ids = {safe_int(x) for x in anchors.get(key) or []}
+        out, last = [], None
+        for r in rows:
+            if str(r.get("event") or "") in {"cast", "SPELL_CAST_SUCCESS"} and safe_int(r.get("spellID")) in ids:
+                sec = round(float(r["sec"]), 1)
+                if last is None or sec - last > 5.0:
+                    out.append(sec)
+                last = sec
+        return out
+
+    darkness = cast_secs("darknessCastSpellIDs")
+    extinguish = cast_secs("extinguishCastSpellIDs")
+    phase2 = cast_secs("phase2CastSpellIDs")
+    deaths = _kithix_deaths(rows)
+    eps = _kithix_episodes(deaths, groups)
+    result = encounter.get("result") or ("Kill" if encounter.get("kill") else "Wipe")
+    is_kill = str(result).lower() == "kill"
+
+    def darkness_tag(sec):
+        for n, d in enumerate(darkness, 1):
+            if d - 2.0 <= sec <= d + 60.0:
+                return f" · {n}번째 암흑"
+        return ""
+
+    checks: list[dict] = []
+    timeline: list[dict] = []
+    verified: list[dict] = []
+    for key, g in groups.items():
+        mine = [d for d in deaths if by_spell.get(d.get("abilityID")) == key]
+        mass = [e for e in eps if e["key"] == key]
+        if mass:
+            e = mass[0]
+            more = f" · 그 뒤 {len(mass) - 1}번 더" if len(mass) > 1 else ""
+            check = make_check(key=f"kithix_{key}", title=g.get("label") or key, status="failed",
+                               evidence_level=EVIDENCE_VERIFIED,
+                               summary=f"{_fmt_time(e['sec'])}{darkness_tag(e['sec'])} · {e['count']}명 같은 기믹으로 사망{more}",
+                               ids={"spellIDs": g.get("spellIDs") or []})
+            check["advice"] = g.get("advice") or ""
             checks.append(check)
-            samples.append({"player": display_actor, **item})
-    obs["subtletyShadowBladesReference"] = {
-        "source": "wowutils-2026-12-14-top50-saved-page",
-        "sourceKind": source_kind,
-        "observationOnly": True,
-        "note": "실제 페이즈/버프 피해를 검증하지 않은 상위권 참고. 첫/둘째 3페 어칼은 H2 기준 추정. 3심장만 실제 심장 노출 시작 기준.",
-        "checks": samples,
+            for x in mass:
+                item = {"kind": f"kithix_{key}", "sec": x["sec"], "title": x["label"], "label": x["label"],
+                        "summary": f"{x['count']}명 사망 · " + ", ".join(x["players"][:6]) + (" …" if len(x["players"]) > 6 else ""),
+                        "status": "failed", "evidenceLevel": EVIDENCE_VERIFIED,
+                        "idEvidenceLevel": EVIDENCE_VERIFIED, "meaningEvidenceLevel": EVIDENCE_VERIFIED}
+                timeline.append(item)
+                verified.append(dict(item, count=x["count"], advice=x["advice"]))
+        elif mine:
+            check = make_check(key=f"kithix_{key}", title=g.get("label") or key, status="observed",
+                               evidence_level=EVIDENCE_VERIFIED,
+                               summary="개인 사망 " + " · ".join(f"{_fmt_time(d['sec'])} {d['player']}" for d in mine[:4])
+                                       + (" …" if len(mine) > 4 else "") + " (3명 미만 · 킬에서도 나옴)",
+                               ids={"spellIDs": g.get("spellIDs") or []})
+            check["informational"] = True
+            checks.append(check)
+            for d in mine:
+                timeline.append({"kind": f"kithix_{key}_single", "sec": d["sec"], "title": g.get("label") or key,
+                                 "label": g.get("label") or key, "summary": d["player"], "status": "observed",
+                                 "evidenceLevel": EVIDENCE_VERIFIED})
+
+    timeline.sort(key=lambda x: float(x.get("sec") or 0))
+    verified.sort(key=lambda x: (float(x.get("sec") or 0), -int(x.get("count") or 0)))
+    first = verified[0] if verified else None
+    together = [x for x in verified[1:] if first and float(x["sec"]) - float(first["sec"]) <= 2.0]
+    if first:
+        names = " + ".join([first["label"]] + [x["label"] for x in together])
+        counts = " + ".join(f"{x['label']} {x['count']}명" for x in [first] + together)
+        if is_kill:
+            verdict = {"severity": "INFO", "status": "observed", "evidenceLevel": EVIDENCE_VERIFIED,
+                       "primary": f"처치 · {counts} 사망",
+                       "why": f"{_fmt_time(first['sec'])}에 같은 기믹으로 3명 이상 사망했지만 처치했습니다.",
+                       "nextAction": first.get("advice") or "다음 킬에서 이 기믹 사망을 줄이세요."}
+        else:
+            verdict = {"severity": "HIGH", "status": "failed", "evidenceLevel": EVIDENCE_VERIFIED,
+                       "primary": names,
+                       "why": f"{_fmt_time(first['sec'])}{darkness_tag(first['sec'])} · {counts} 사망 · 이 뒤로 무너졌습니다.",
+                       "nextAction": "다음 풀: " + (first.get("advice") or "해당 기믹 사망을 0으로 만드세요.")}
+    else:
+        verdict = {"severity": "INFO", "status": "observed" if is_kill else "unknown",
+                   "evidenceLevel": EVIDENCE_VERIFIED if deaths else EVIDENCE_UNAVAILABLE,
+                   "primary": "처치" if is_kill else "같은 기믹 3명 이상 사망 없음",
+                   "why": "기믹으로 3명 이상 한꺼번에 죽은 구간이 없습니다." if deaths else "사망 기록이 없습니다.",
+                   "nextAction": "" if is_kill else "전멸 직전 사망 순서와 딜 진행(보스 체력)을 확인하세요."}
+
+    death_rows = [dict(d, ability=(groups.get(by_spell.get(d.get("abilityID")) or "", {}) or {}).get("label")) for d in deaths]
+    return {
+        "schemaVersion": SCHEMA_VERSION, "engineVersion": ENGINE_VERSION, "rulesVersion": RULES_VERSION,
+        "bossKey": "kithix", "sourceKind": source_kind,
+        "encounter": {
+            "name": encounter.get("name") or encounter.get("encounterName") or rule.get("displayName"),
+            "encounterID": encounter.get("encounterID"),
+            "difficultyID": encounter.get("difficultyID") or encounter.get("difficulty"),
+            "tryNo": encounter.get("tryNo"), "result": result, "durationSec": encounter.get("durationSec"),
+        },
+        "rule": {"bossKey": "kithix", "schemaVersion": rule.get("schemaVersion"), "idBased": True,
+                 "provenance": "2026-12-mythic-15-pulls"},
+        "checks": checks, "timeline": timeline,
+        "observations": {
+            "darknessCasts": darkness, "extinguishCasts": extinguish, "phase2Casts": phase2,
+            "deathEvents": death_rows, "massDeathEpisodes": eps,
+            "verifiedFailures": verified, "firstVerifiedFailure": first,
+        },
+        "verdict": verdict,
+        "collapseLink": {"status": "unknown", "evidenceLevel": EVIDENCE_UNAVAILABLE,
+                         "summary": "같은 기믹 3명 이상 사망 구간을 원인으로 표시 · 위치(빛 반경 · 거한 위치)는 로그로 확인 불가"},
+        "limitations": [
+            "사망 원인은 사망 기술 ID(WCL killingAbility · 원본은 사망 직전 6초 안 마지막 피해)로만 판단합니다.",
+            "3명 미만 단독 사망은 킬에서도 나오므로 실패가 아니라 개인 사망으로만 표시합니다.",
+            "질식과 어둠의 광란이 같은 2초 안에 함께 나오면 둘 다 원인으로 적습니다 (빛 밖에 선 것과 쫄이 남은 것이 겹친 경우).",
+        ],
     }
-    review["checks"] = checks
-    # Keep primary verdict / firstMistake / collapseLink unchanged.
-    return review
 
 
 def analyze_events(events: Iterable[dict], encounter: dict, *, source_kind: str = "normalized", supplemental: dict | None = None) -> dict | None:
@@ -9708,8 +9804,9 @@ def analyze_events(events: Iterable[dict], encounter: dict, *, source_kind: str 
         review = _analyze_ulatek(event_rows, encounter, rule, source_kind=source_kind, supplemental=supplemental)
     elif boss_key == "nymrissa":
         review = _analyze_nymrissa(event_rows, encounter, rule, source_kind=source_kind)
-    review = _append_bloodlust_observation(review, event_rows, source_kind=source_kind)
-    return _append_ulatek_shadow_blades_reference(review, event_rows, source_kind=source_kind)
+    elif boss_key == "kithix":
+        review = _analyze_kithix(event_rows, encounter, rule, source_kind=source_kind)
+    return _append_bloodlust_observation(review, event_rows, source_kind=source_kind)
 
 
 def analyze_raw_try(raw_path: Path | str, encounter: dict) -> dict | None:
