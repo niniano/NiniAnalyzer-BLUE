@@ -8,6 +8,7 @@ on:
       - 'live/ulatek_conclusion_v1.py'
       - 'live/raid_rules/3492.json'
       - 'tests/test_ulatek_south_two_20261215.py'
+      - 'tests/test_ulatek_double_tank_20261215.py'
       - '.github/workflows/ulatek-south-2-qa.yml'
   pull_request:
     paths:
@@ -16,6 +17,7 @@ on:
       - 'live/ulatek_conclusion_v1.py'
       - 'live/raid_rules/3492.json'
       - 'tests/test_ulatek_south_two_20261215.py'
+      - 'tests/test_ulatek_double_tank_20261215.py'
       - '.github/workflows/ulatek-south-2-qa.yml'
   workflow_dispatch:
 permissions:
@@ -36,7 +38,7 @@ jobs:
           if test -f live/raid_plans.json; then python -m json.tool live/raid_plans.json > /dev/null; fi
       - name: Check two-shield tactics and legacy cases
         run: |
-          python -m unittest tests.test_ulatek_south_two_20261215 -v
+          python -m unittest tests.test_ulatek_south_two_20261215 tests.test_ulatek_double_tank_20261215 -v
           if test -f tests/test_v5415_raid_plans_south.py; then
             python -m unittest tests.test_v5415_raid_plans_south -v
           fi
