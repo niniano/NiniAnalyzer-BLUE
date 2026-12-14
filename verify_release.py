@@ -522,5 +522,8 @@ assert '("1.4.0", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='u
 assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_order.py').is_file() and (ROOT/'README_1_4_0.md').is_file()
 _v140 = (ROOT/'live/v43_layout.py').read_text(encoding='utf-8')
 assert 'def cry_card_lines(' in _u140 and 'def log_owner(' in _u140 and '"cryCard": cry_card_lines(' in _u140, '1.4.0: cry card data'
-assert 'def _cry_card(' in _v140 and '_cry_card(app, result.get("_cryCard") or [], names)' in _v140 and 'lines["_cryCard"]' in _v140, '1.4.0: cry card on screen'
-print('1.4.0 GATE PASS — ulatek cry per-add card')
+assert '_cry_card(app, result.get("_cryCard") or [], names)' not in _v140, '1.4.0: no separate cry card'
+_e140 = (ROOT/'live/boss_mechanics/engine.py').read_text(encoding='utf-8')
+assert 'def _raid_marker(' in _e140 and '"sourceRaidFlags": fields[4]' in _e140 and '"displayValue": " · ".join(cry_miss_tags) if cry_completes_unique else "완료"' in _e140, '1.4.0: cry miss marker-nth'
+assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_check.py').is_file()
+print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order')

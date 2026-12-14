@@ -645,7 +645,7 @@ def _show_five(app, row):
                 pass
             names = _name_colors(row)
             _egg_card(app, result.get("_eggCarry") or [], names)
-            _cry_card(app, result.get("_cryCard") or [], names)
+            # 절규는 「기믹 수행 체크」의 고통스러운 절규 차단 칸에 놓친 징-몇 번째만 → 따로 카드는 안 띄움
             for k, txt in rows.items():
                 _set_text(txt, result.get(k) or "-")
                 _paint_names(txt, names)

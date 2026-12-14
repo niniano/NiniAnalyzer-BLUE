@@ -88,6 +88,17 @@ def _guid_npc_id(guid) -> int | None:
     return safe_int(parts[5])
 
 
+_RAID_MARKERS = {1: "별", 2: "동그라미", 4: "다야", 8: "세모", 16: "달", 32: "네모", 64: "엑스", 128: "해골"}
+
+
+def _raid_marker(flags) -> str | None:
+    """전투 기록 raidFlags(0x08 등) → 징 이름 (울라텍 결론 marker_of 와 같은 표)."""
+    try:
+        return _RAID_MARKERS.get(int(str(flags), 16) & 0xFF)
+    except (TypeError, ValueError):
+        return None
+
+
 def _spell_fields(parsed: dict):
     fields = parsed.get("fields") or []
     event = str(parsed.get("event") or "")
@@ -103,7 +114,9 @@ def _spell_fields(parsed: dict):
         "sourceName": fields[2] if len(fields) > 2 else None,
         "sourceType": "NPC" if str(source_guid or "").startswith(("Creature-", "Vehicle-")) else "Player" if str(source_guid or "").startswith("Player-") else None,
         "sourceGameID": _guid_npc_id(source_guid),
+        "sourceRaidFlags": fields[4] if len(fields) > 4 else None,   # 2026-12-15 징 (울라텍 절규 놓친 쫄)
         "destGUID": dest_guid,
+        "destRaidFlags": fields[8] if len(fields) > 8 else None,
         "destName": fields[6] if len(fields) > 6 else None,
         "targetType": "Player" if str(dest_guid or "").startswith("Player-") else "NPC" if str(dest_guid or "").startswith(("Creature-", "Vehicle-")) else None,
         "targetGameID": _guid_npc_id(dest_guid),
@@ -9240,6 +9253,9 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
     unchecked = []
     cry_starts = []
     cry_completes = []
+    cry_nth: dict[str, int] = {}          # 쫄(GUID)마다 몇 번째 절규인지
+    cry_complete_info: dict[float, dict] = {}
+    mark_by_guid: dict[str, str] = {}
     corpse = []
 
     # B37.5.0.5: Calcified Corpse 1306119 is the verified *result* of an
@@ -9270,6 +9286,10 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
             continue
         sec = round(float(row.get("sec")), 3)
         event = _ulatek_event_kind(row)
+        for _g, _f in ((row.get("sourceGUID"), row.get("sourceRaidFlags")), (row.get("destGUID"), row.get("destRaidFlags"))):
+            _m = _raid_marker(_f) if _g else None
+            if _m:
+                mark_by_guid[str(_g)] = _m       # 시전 줄에 징이 없어도 그 쫄의 다른 줄에서 징을 기억
         if sid in unchecked_ids and event == "cast":
             unchecked.append({
                 "kind": "unchecked_rage", "sec": sec, "label": "막을 수 없는 분노",
@@ -9279,10 +9299,14 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
                 "spellIDs": sorted(unchecked_ids),
             })
         if sid in cry_ids:
+            src = str(row.get("sourceGUID") or row.get("sourceID") or "")
             if event == "begincast":
                 cry_starts.append(sec)
+                cry_nth[src] = cry_nth.get(src, 0) + 1
             elif event == "cast":
                 cry_completes.append(sec)
+                cry_complete_info.setdefault(sec, {"mark": _raid_marker(row.get("sourceRaidFlags")) or mark_by_guid.get(src),
+                                                   "nth": cry_nth.get(src) or None})
         if sid in corpse_ids and event in {"applydebuff", "applybuff"} and str(row.get("targetType") or "") == "Player":
             tkey = _player_identity(row, side="target")
             death_sec = death_by_target.get(tkey) if tkey is not None else None
@@ -9309,7 +9333,14 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
         "meaningEvidenceLevel": EVIDENCE_VERIFIED,
         "summary": "약화된 파멸비늘의 고통스러운 절규 시전 완료 · 차단 누락",
         "spellIDs": sorted(cry_ids),
+        "mark": (cry_complete_info.get(sec) or {}).get("mark"),
+        "nth": (cry_complete_info.get(sec) or {}).get("nth"),
     } for sec in cry_completes_unique]
+    # 2026-12-15 사용자: 놓친 차단은 「징-몇 번째」만 (예: 세모-2 · 엑스-3) · 없으면 「완료」
+    #   징이 없는 쫄(WCL 정리본 등)은 시각으로
+    cry_miss_tags = [(f"{f['mark']}-{f['nth']}" if f.get("mark") and f.get("nth")
+                      else f"{f['mark']}" if f.get("mark") else f"징없음-{f['nth']}" if f.get("nth")
+                      else _fmt_time(f["sec"])) for f in cry_failures]
 
     corpse_failures = []
     for item in corpse:
@@ -9371,7 +9402,7 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
     })
 
     checks.append({
-        "key": "unchecked_rage", "title": "막을 수 없는 분노", "status": "failed" if unchecked else "passed",
+        "key": "unchecked_rage", "title": "막을 수 없는 분노", "status": "failed" if unchecked else "success",
         "evidenceLevel": EVIDENCE_VERIFIED,
         "displayValue": f"{len(unchecked)}회" if unchecked else "없음",
         "summary": "시전 완료는 보스 근접 탱킹 공백의 verified 실패" if unchecked else "1301007 시전 완료 없음",
@@ -9379,10 +9410,11 @@ def _analyze_ulatek(events: Iterable[dict], encounter: dict, rule: dict, *, sour
     })
     if cry_starts or cry_completes_unique:
         checks.append({
-            "key": "anguished_cry", "title": "고통스러운 절규 차단", "status": "failed" if cry_completes_unique else "passed",
+            "key": "anguished_cry", "title": "고통스러운 절규 차단", "status": "failed" if cry_completes_unique else "success",
             "evidenceLevel": EVIDENCE_VERIFIED,
-            "displayValue": f"실패 {len(cry_completes_unique)}회" if cry_completes_unique else "완료 0회",
-            "summary": f"시전 시작 {len(cry_starts)}건 · 완료 {len(cry_completes_unique)}건",
+            "displayValue": " · ".join(cry_miss_tags) if cry_completes_unique else "완료",
+            "summary": (f"놓침 {len(cry_completes_unique)} / 절규 {len(cry_starts)}" if cry_completes_unique
+                        else f"절규 {len(cry_starts)}번 모두 차단"),
             "details": cry_failures,
         })
     else:
