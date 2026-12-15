@@ -5246,12 +5246,12 @@ class App(tk.Tk):
         self.b3750_tooltip_misses = 0
 
     def _b3750_pointer_still_owns_tooltip(self):
-        """Return True while the pointer is geometrically over the source item/tooltip.
+        """Only the original timeline icon may keep this noninteractive tip open.
 
-        Windows can emit <Leave> for a Canvas item merely because an
-        override-redirect Toplevel is mapped.  Event state alone is therefore
-        not reliable.  Check the actual pointer against the original canvas
-        item's bbox before closing.
+        Previous versions also accepted the popup's own screen rectangle.  A
+        pointer that left the icon and landed on the large popup would thus be
+        treated as hovering forever.  These tooltips have no clickable content:
+        moving onto the popup must NOT extend its lifetime.
         """
         try:
             if str(self.state()) in {"iconic", "withdrawn"}:
@@ -5266,36 +5266,25 @@ class App(tk.Tk):
 
         canvas = getattr(self, "b3750_tooltip_source_canvas", None)
         item = getattr(self, "b3750_tooltip_source_item", None)
-        if canvas is not None and item is not None:
-            try:
-                if int(canvas.winfo_ismapped()):
-                    cx = float(canvas.canvasx(px - int(canvas.winfo_rootx())))
-                    cy = float(canvas.canvasy(py - int(canvas.winfo_rooty())))
-                    bbox = canvas.bbox(item)
-                    if bbox and len(bbox) == 4:
-                        x1, y1, x2, y2 = [float(v) for v in bbox]
-                        # Small tolerance absorbs antialiased/icon-edge movement.
-                        if x1 - 3 <= cx <= x2 + 3 and y1 - 3 <= cy <= y2 + 3:
-                            return True
-            except Exception:
-                pass
-
-        win = getattr(self, "b3641_timeline_tooltip", None)
-        if win is not None:
-            try:
-                if int(win.winfo_exists()) and int(win.winfo_ismapped()):
-                    wx, wy = int(win.winfo_rootx()), int(win.winfo_rooty())
-                    ww, wh = int(win.winfo_width()), int(win.winfo_height())
-                    if wx <= px < wx + max(1, ww) and wy <= py < wy + max(1, wh):
-                        return True
-            except Exception:
-                pass
-        return False
+        if canvas is None or item is None:
+            return False
+        try:
+            if not int(canvas.winfo_ismapped()):
+                return False
+            cx = float(canvas.canvasx(px - int(canvas.winfo_rootx())))
+            cy = float(canvas.canvasy(py - int(canvas.winfo_rooty())))
+            bbox = canvas.bbox(item)
+            if not bbox or len(bbox) != 4:
+                return False
+            x1, y1, x2, y2 = [float(v) for v in bbox]
+            # Preserve a narrow ±3px antialiasing/edge tolerance.
+            return x1 - 3 <= cx <= x2 + 3 and y1 - 3 <= cy <= y2 + 3
+        except Exception:
+            return False
 
     def _b3750_maybe_hide_tooltip(self):
-        """1.2.1: 툴팁이 가끔 계속 남던 것 — 확인했을 때 마우스가 아직 아이콘 가장자리(±3px)나 툴팁 위면
-        예전엔 그냥 끝내서 그 뒤 <Leave> 가 안 오면 영영 안 닫혔음. 이제는 툴팁이 떠 있는 동안 계속 다시 확인하고,
-        두 번 연속 벗어나 있으면 닫음 (아이콘 → 툴팁으로 옮겨 가는 틈은 봐줌)."""
+        """툴팁의 원래 아이콘 위치를 계속 재검사한다. 툴팁 창 위에 있다고 유지하지 않으며,
+        아이콘을 두 번 연속 벗어나면 닫는다. 누락된 <Leave> 도 polling 으로 복구한다."""
         self.b3750_tooltip_hide_after_id = None
         if getattr(self, "b3641_timeline_tooltip", None) is None:
             return
@@ -5318,7 +5307,7 @@ class App(tk.Tk):
             self.b3750_tooltip_hide_after_id = None
 
     def _b3750_keep_tooltip(self, _event=None):
-        """1.2.1: 마우스가 아이콘/툴팁 위로 다시 들어옴 — 닫기 확인은 끄지 않고 계속 돌림 (그래야 결국 닫힘)."""
+        """마우스가 원래 아이콘으로 돌아올 때만 호출; 닫기 확인은 계속 가동."""
         self.b3750_tooltip_misses = 0
         if getattr(self, "b3641_timeline_tooltip", None) is not None:
             self._b3750_poll_tooltip(250)
@@ -5347,18 +5336,6 @@ class App(tk.Tk):
         except Exception:
             alive = False
         return alive and getattr(self, "b3750_tooltip_source_key", None) == key
-
-    def _arm_b3750_tooltip_hover_guard(self, win):
-        """Keep a tooltip alive while the pointer is over any tooltip child."""
-        def bind_tree(widget):
-            try:
-                widget.bind("<Enter>", self._b3750_keep_tooltip, add="+")
-                widget.bind("<Leave>", self._schedule_b3750_tooltip_hide, add="+")
-                for child in widget.winfo_children():
-                    bind_tree(child)
-            except Exception:
-                pass
-        bind_tree(win)
 
     def _b3750_set_tooltip_position(self, win, x, y):
         """Move an override-redirect tooltip to an absolute virtual-desktop position.
@@ -5436,7 +5413,6 @@ class App(tk.Tk):
         self._b3750_place_tooltip_in_analyzer(event, win, offset=20)
         self.b3641_timeline_tooltip = win
         self._b3750_set_tooltip_source(source_canvas, source_item, key)
-        self._arm_b3750_tooltip_hover_guard(win)
         self._b3750_keep_tooltip()
 
     def _bind_b3641_timeline_tip(self, canvas, item, text):
@@ -5582,7 +5558,6 @@ class App(tk.Tk):
         self._b3750_place_tooltip_in_analyzer(event, win, offset=20)
         self.b3641_timeline_tooltip = win
         self._b3750_set_tooltip_source(source_canvas, source_item, key)
-        self._arm_b3750_tooltip_hover_guard(win)
         self._b3750_keep_tooltip()
 
     def _bind_b3750_skill_tip(self, canvas, item_id, data, reference=False):

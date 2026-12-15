@@ -1,0 +1,46 @@
+name: Timeline tooltip close-on-leave QA
+on:
+  push:
+    branches: [main, 'fix/**']
+    paths:
+      - 'nini_wcl_gui.py'
+      - 'tests/test_v5456_tooltip_never_sticks.py'
+      - 'qa/test_public_1_2_1_tooltip_never_sticks.py'
+      - '.github/workflows/timeline-tooltip-qa.yml'
+  pull_request:
+    paths:
+      - 'nini_wcl_gui.py'
+      - 'tests/test_v5456_tooltip_never_sticks.py'
+      - 'qa/test_public_1_2_1_tooltip_never_sticks.py'
+      - '.github/workflows/timeline-tooltip-qa.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Compile GUI and tooltip regressions
+        run: |
+          python -m py_compile nini_wcl_gui.py
+          if test -f tests/test_v5456_tooltip_never_sticks.py; then
+            python -m py_compile tests/test_v5456_tooltip_never_sticks.py
+          fi
+          if test -f qa/test_public_1_2_1_tooltip_never_sticks.py; then
+            python -m py_compile qa/test_public_1_2_1_tooltip_never_sticks.py
+          fi
+      - name: Verify noninteractive tooltip closes on icon leave
+        run: |
+          if test -f tests/test_v5456_tooltip_never_sticks.py; then
+            python -m unittest tests.test_v5456_tooltip_never_sticks -v
+          fi
+          if test -f qa/test_public_1_2_1_tooltip_never_sticks.py; then
+            python -m unittest qa.test_public_1_2_1_tooltip_never_sticks -v
+          fi

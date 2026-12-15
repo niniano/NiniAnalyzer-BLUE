@@ -74,11 +74,46 @@ class TooltipNeverSticks(unittest.TestCase):
         app.run(limit=2)
         self.assertFalse(app.destroyed)
 
-    def test_enter_on_tooltip_does_not_stop_checking(self):
+    def test_popup_itself_cannot_rearm_auto_hide(self):
         src = (ROOT / "nini_wcl_gui.py").read_text(encoding="utf-8")
-        self.assertIn('widget.bind("<Enter>", self._b3750_keep_tooltip, add="+")', src)
-        self.assertEqual(src.count("        self._arm_b3750_tooltip_hover_guard(win)\n        self._b3750_keep_tooltip()"), 2)
-        self.assertNotIn('widget.bind("<Enter>", self._cancel_b3750_tooltip_hide', src)
+        self.assertNotIn('_arm_b3750_tooltip_hover_guard', src)
+        self.assertNotIn('widget.bind("<Enter>", self._b3750_keep_tooltip', src)
+        self.assertEqual(src.count(
+            "        self._b3750_set_tooltip_source(source_canvas, source_item, key)\n"
+            "        self._b3750_keep_tooltip()"), 2)
+
+    def test_pointer_on_popup_but_off_icon_does_not_own_tooltip(self):
+        class Canvas:
+            def winfo_ismapped(self): return 1
+            def winfo_rootx(self): return 0
+            def winfo_rooty(self): return 0
+            def canvasx(self, x): return x
+            def canvasy(self, y): return y
+            def bbox(self, item): return (20, 30, 45, 55)
+
+        class Popup:
+            def winfo_exists(self): return 1
+            def winfo_ismapped(self): return 1
+            def winfo_rootx(self): return 90
+            def winfo_rooty(self): return 80
+            def winfo_width(self): return 220
+            def winfo_height(self): return 120
+
+        class Pointer:
+            b3750_tooltip_source_canvas = Canvas()
+            b3750_tooltip_source_item = 101
+            b3641_timeline_tooltip = Popup()
+            pointer = (110, 120)  # Over the popup but far outside the source icon.
+            def state(self): return "normal"
+            def winfo_pointerxy(self): return self.pointer
+
+        p = Pointer()
+        owns = G.App._b3750_pointer_still_owns_tooltip
+        self.assertFalse(owns(p))
+        p.pointer = (30, 40)  # Only the original icon must extend lifetime.
+        self.assertTrue(owns(p))
+        p.pointer = (110, 120)
+        self.assertFalse(owns(p))
 
 
 if __name__ == "__main__":
