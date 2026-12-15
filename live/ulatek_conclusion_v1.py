@@ -16,6 +16,7 @@ raw.log 에서는 울라텍 HP, 절규(차단자·징표), 약화된 파멸비�
 from __future__ import annotations
 
 import csv
+import math
 import gzip
 import json
 from collections import Counter
@@ -61,6 +62,14 @@ GUIDE_GROUPS = ("별", "다야", "엑스", "해골")
 # Viserio 울라텍 쿨기 공략 (사용자 제공 2026-10-21): 가장 많이 죽는 구간 = 2페 송곳니 두 번째 끊기(역병의 핏줄 3:26),
 # 사이페 똬리 4쌍(5:37~), 3페 두 번째 사냥감 포위(두 번째 정화 직후 + 파도). WCL 다른 공대 사망 원인 1위 = 부식의 파도.
 WAVE_SPELL = 1292403            # 부식의 파도 (피할 수 있는 파도)
+FRONT_WAVE = 1319282            # 1.4.0 울라텍 앞 부식의 파도 (0:56 · 1:53 완료) — 1:53 시전 자리 = 울라텍 3시/9시
+BITE_SOAK = 1313529             # 1.4.0 맹독 섭취 = 3페 뱀의 물어뜯기 흡수한 사람
+BITE_SOAK_PLAN = 3              # 인벤 신화 공략 (Lucide 2026-10-14): 탱 포함 3명 흡수
+# 1.4.0 1페 2차 알 꼬리 파도: 울라텍 자리(1:19 잠복 뒤 3시/9시)에 따라 1:53 · 2:03 · 2:09 꼬리 파도 자리가 정해짐
+# (인벤 그림 2장 · 실제 로그 36트 전부 같음). 시계 방향은 맵 북쪽 12시 기준
+SECOND_EGG_WAVES = {"3시": ("11시·7시", "12시·6시", "9시·2시"),
+                    "9시": ("1시·3시", "12시·5시", "9시·10시")}
+SECOND_EGG_WAVE_WIN = ((3.0, 11.5), (11.5, 18.5), (18.5, 25.0))   # 앞 파도(1:53) 뒤 몇 초에 맞으면 ①②③
 VEIN_SPELL = 1311609            # 역병의 핏줄 (송곳니 끊기)
 PREY_SPELL = 1315341            # 사냥감 포위
 VEIN_REF_SEC, PREY2_REF_SEC = 206, 491    # 신화 기준 3:26 · 8:11
@@ -186,6 +195,7 @@ MEMBRANE_TO_VIPER_SEC = 12.0   # 살무사는 처음 기록(주시 · 공격)이
 BROOD_EGG_NPC = "-268121-"       # 역병비늘 자손 (알방 알 · 보호막 = 강화)
 SWARM_NPC = "-263535-"           # 역병비늘 산란무리 (주인 = 알)
 EGG_SHIELD = 1299650             # 강화 (알 보호막)
+CASCADE_WINDOW_SEC = 10.0         # 1.4.0 붕괴 기록이 없을 때 쓸림(한 명씩 이어 죽음) 창
 SOUTH_X = 1550.0                 # 이보다 작으면 남쪽 구역
 SOUTH_EGG_AFTER_HATCH = 60.0     # 좌표가 없으면: 부화 시작 60초 뒤에 처음 보인 알 = 남쪽 (북쪽 알은 +5~+37초 · 남쪽은 +80초~)
 OOZE_ENRAGE_SEC = 30.0
@@ -355,7 +365,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
            "coilCasts": [], "coilSoak": [], "fang": [], "eggBurst": [], "potions": [],
            "shell": [], "yolk": [], "lake": [], "veinFresh": [], "veinTick": [], "dmgAll": {}, "dmgViper": {}, "waveHits": [], "viperSeen": {}, "viperSting": [], "viperStun": [], "rage": [],
            "bigEgg": [], "bigEggHatch": [], "roar": [], "membrane": [],
-           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}, "pus": []}
+           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}, "pus": [], "frontWave": [], "biteSoak": []}
     p = Path(raw_path) if raw_path else None
     if p is None or not p.is_file():
         for name in ("raw.log.gz", "raw.log"):
@@ -392,6 +402,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
     memb_tok = f",{EGG_MEMBRANE},".encode()
     brood_toks = (BROOD_EGG_NPC.encode(), SWARM_NPC.encode(), RAWLING_NPC.encode())
     pus_tok = f",{PUS_BLAST},".encode()
+    front_tok, bsoak_tok = f",{FRONT_WAVE},".encode(), f",{BITE_SOAK},".encode()
     opener = gzip.open if str(p).endswith(".gz") else open
     last_hp = -1.0
     with opener(p, "rb") as fh:
@@ -418,7 +429,9 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             is_pus = pus_tok in raw and (b"SPELL_CAST_SUCCESS," in raw[:60] or b"SPELL_DAMAGE," in raw[:60] or b"SPELL_MISSED," in raw[:60])
             if b"_DAMAGE," in raw[:90] and (b",Player-" in raw[:120] or b",Pet-" in raw[:120]):
                 _dmg_bucket(raw, start, out)   # 1.0.22 공대가 무엇을 쳤나 (초 단위 합)
-            if not (is_boss or is_cry or is_pet or is_doom or is_weak or is_acid or is_vein or is_prey or is_plan or is_egg2 or is_brood or is_pus):
+            is_x = ((front_tok in raw and b"SPELL_CAST_SUCCESS" in raw)
+                    or (bsoak_tok in raw and b"SPELL_AURA_APPLIED" in raw and b",Player-" in raw))
+            if not (is_boss or is_cry or is_pet or is_doom or is_weak or is_acid or is_vein or is_prey or is_plan or is_egg2 or is_brood or is_pus or is_x):
                 continue
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             head, _, payload = line.partition("  ")
@@ -494,6 +507,15 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                         out["rage"].append(round(s, 3))
             if is_brood and len(f) > 6:
                 _brood_line(out["brood"], f, ev, s)
+            if is_x and len(f) > 9:
+                if f[9] == str(FRONT_WAVE) and ev == "SPELL_CAST_SUCCESS":
+                    try:
+                        xy = (round(float(f[26]), 1), round(float(f[27]), 1))
+                    except (ValueError, IndexError):
+                        xy = (None, None)
+                    out["frontWave"].append({"sec": round(s, 3), "x": xy[0], "y": xy[1]})
+                elif f[9] == str(BITE_SOAK) and ev == "SPELL_AURA_APPLIED" and f[5].startswith("Player-"):
+                    out["biteSoak"].append({"sec": round(s, 3), "target": short(f[6])})
             if is_pus and len(f) > 9 and f[9] == str(PUS_BLAST):
                 if ev == "SPELL_CAST_SUCCESS":
                     if not out["pus"] or s - out["pus"][-1]["sec"] > 3.0:
@@ -1696,6 +1718,75 @@ def _spell_txt(top: str, deaths: list, col_start) -> str:
     return top
 
 
+def second_egg_review(raw: dict) -> dict | None:
+    """1.4.0 1페 2차 알: 울라텍 자리(3시/9시) → 꼬리 파도 ①②③ 자리 · 알 든 채 맞은 사람 (파도 번호별).
+
+    울라텍 자리 = 1:53 앞 파도 시전 때 울라텍 좌표 (y > 0 = 9시 · y < 0 = 3시 · 맵 가운데 y ≈ 0).
+    """
+    fw = [w for w in raw.get("frontWave") or [] if 100.0 <= float(w["sec"]) <= 130.0 and w.get("y") is not None]
+    if not fw:
+        return None
+    w0 = fw[0]
+    y = float(w0["y"])
+    side = "9시" if y > 10.0 else ("3시" if y < -10.0 else None)
+    if side is None:
+        return None
+    t0 = float(w0["sec"])
+    spans: dict = {}
+    for e in sorted(raw.get("shell") or [], key=lambda x: x["sec"]):
+        lst = spans.setdefault(e["target"], [])
+        if e["event"] == "SPELL_AURA_APPLIED":
+            lst.append([float(e["sec"]), None])
+        elif lst and lst[-1][1] is None:
+            lst[-1][1] = float(e["sec"])
+
+    def _holding(name, t):
+        return any(a - 0.05 <= t <= (b if b is not None else 1e9) + VIPER_PRE_TOL for a, b in spans.get(name, []))
+
+    hits = [[], [], []]
+    for h in sorted(raw.get("waveHits") or [], key=lambda x: x["sec"]):
+        dt = float(h["sec"]) - t0
+        for i, (lo, hi) in enumerate(SECOND_EGG_WAVE_WIN):
+            if lo <= dt < hi and _holding(h["target"], float(h["sec"])) and h["target"] not in hits[i]:
+                hits[i].append(h["target"])
+    order = SECOND_EGG_WAVES[side]
+    line = (f"울라텍 {side} (앞 파도 {mmss(t0)}) → 꼬리 파도 ① {order[0]} · ② {order[1]} · ③ {order[2]}"
+            + (" · 알 든 채 맞음 " + " · ".join(f"{'①②③'[i]} {', '.join(n)}" for i, n in enumerate(hits) if n)
+               if any(hits) else " · 알 든 채 맞은 사람 없음 ✅"))
+    return {"side": side, "frontSec": t0, "order": list(order), "hits": hits, "line": line}
+
+
+def bite_soak_review(raw: dict) -> list[dict]:
+    """1.4.0 3페 뱀의 물어뜯기 흡수(맹독 섭취) 인원 — 물어뜯기마다 (3초 안 묶음). 인벤 기준 탱 포함 3명."""
+    out: list[dict] = []
+    for e in sorted(raw.get("biteSoak") or [], key=lambda x: x["sec"]):
+        t = float(e["sec"])
+        if not out or t - out[-1]["sec"] > 3.0:
+            out.append({"sec": t, "names": []})
+        if e["target"] not in out[-1]["names"]:
+            out[-1]["names"].append(e["target"])
+    return out
+
+
+def death_cascade_start(deaths: list, roster_n: int, window: float = CASCADE_WINDOW_SEC) -> float | None:
+    """1.4.0 붕괴 기록(2.5초 안 5명)이 없을 때: 한 명씩 이어 죽는 쓸림 — 10초 안 첫 사망 max(5, 공대 25%) 명 이상인 가장 이른 시각.
+
+    실제 로그 예: 8:37.8 두 번째 탱 사망부터 1초 간격으로 15명 (2.5초 창에는 4명까지라 붕괴 기록이 안 남음).
+    """
+    seen, firsts = set(), []
+    for d in sorted(deaths or [], key=lambda x: float(x.get("sec") or 0)):
+        key = short(d.get("name")) or d.get("guid")
+        if not key or key in seen or d.get("sec") is None:
+            continue
+        seen.add(key)
+        firsts.append(float(d["sec"]))
+    need = max(5, math.ceil(max(int(roster_n or 0), 1) * 0.25))
+    for i, t in enumerate(firsts):
+        if sum(1 for x in firsts[i:] if x <= t + window) >= need:
+            return t
+    return None
+
+
 def south_review(raw: dict, duration: float, plan: dict | None = None) -> dict | None:
     """1.0.19 남쪽 구역: 보호막 알 2개(갈래마다) 깼나 · 들었나 · 큰 알 집을 때 산란무리 → 유체 · 유체 광폭.
 
@@ -1746,7 +1837,7 @@ def south_review(raw: dict, duration: float, plan: dict | None = None) -> dict |
     if tactic == "shield_first":
         verdict = "bad" if swarm else ("ok" if broken else None)
     elif tactic == "shield_two_then_big":
-        # 월요일 공대는 4개 중 2개만 처리한다. 남은 2개에서 산란무리/유체가
+        # 공대 택틱: 4개 중 2개만 처리한다. 남은 2개에서 산란무리/유체가
         # 나오는 것은 전술 위반이 아니다. 산성 배출/유체 처치는 별도 경고.
         # 일부 알만 수집된 자료라면 잘못 실패로 단정하지 않는다.
         if len(eggs) >= 4:
@@ -2115,11 +2206,16 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                                   "tops": sorted(srcs.items(), key=lambda kv: -kv[1])[:3],
                                   "dmg8": float(d0.get("damage8s") or 0), "doomFollow": len(foll),
                                   "doomLast": float(foll[-1].get("sec") or t0)}
-    # 2026-12-14 35트: 첫 탱커 8:02, 마지막 탱커 8:37,
+    # 실제 로그 예: 첫 탱커 8:02, 마지막 탱커 8:37,
     # 마지막 사망 직후 8:43 막을 수 없는 분노. 기존 3~20초 단일 사망
     # 탐색으로 놓치는 경우다. **두 실제 사망 + 후속 분노**만 정보성 연쇄로 연결.
     # 첫 분노(7:34)는 이 뒤 붕괴의 자동 원인으로 사용하지 않는다.
-    if (tank_chain is None and result != "kill" and _col0 is not None
+    # 1.4.0: raid_review 붕괴 기록이 없는 판 (1초 간격 쓸림) → 쓸림 시작을 대신 씀
+    _tc_cascade = None
+    if _col0 is None and result != "kill":
+        _tc_cascade = death_cascade_start(deaths, len((facts or {}).get("roster") or []) or 20)
+    _tc0 = _col0 if _col0 is not None else _tc_cascade
+    if (tank_chain is None and result != "kill" and _tc0 is not None
             and not (roar_chain or vchain or fang_chain or lake_chain or pus_chain or _cry_root)):
         _tank_spec = {short(r.get("name")): r.get("specID") for r in ((facts or {}).get("roster") or [])}
         _tank_deaths = []
@@ -2129,14 +2225,14 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                 _t = float(_d.get("sec"))
             except (TypeError, ValueError):
                 continue
-            if _specid in TANK_SPECS and _t <= float(_col0) + 8:
+            if _specid in TANK_SPECS and _t <= float(_tc0) + 8:
                 _tank_deaths.append(_d)
         _tank_deaths.sort(key=lambda x: float(x["sec"]))
         _returns = (facts or {}).get("playerReturns") or []
         _rage_times = sorted(float(x) for x in (raw.get("rage") or []) if x is not None)
         for _second in reversed(_tank_deaths):
             _s2 = float(_second["sec"])
-            if not float(_col0) - 8.0 <= _s2 <= float(_col0) + 5.0:
+            if not float(_tc0) - 8.0 <= _s2 <= float(_tc0) + 5.0:
                 continue
             _after_rage = next((r for r in _rage_times if _s2 <= r <= _s2 + 10.0), None)
             if _after_rage is None:
@@ -2157,7 +2253,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                     for x in _returns if isinstance(x, dict))
                 if _revived:
                     continue
-                tank_chain = {"sec": _s1, "name": _name1, "secondSec": _s2,
+                tank_chain = {"sec": _s1, "name": _name1, "secondSec": _s2, "cascadeAt": _tc_cascade,
                               "secondName": _name2, "rageAt": _after_rage, "dual": True,
                               "tops": [], "dmg8": float(_first.get("damage8s") or 0),
                               "next": "tank_death"}
@@ -2246,6 +2342,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
 
     # 3. 전멸 원인
     collapse = (raid or {}).get("collapse") or {}
+    if not collapse and tank_chain and tank_chain.get("cascadeAt") is not None:
+        # 1.4.0 붕괴 기록 없이 쓸린 판: 쓸림 10초 안 사망 기술로 붕괴를 대신 적음
+        _c0 = float(tank_chain["cascadeAt"])
+        _cw = [d for d in deaths if _c0 <= float(d.get("sec") or 0) <= _c0 + CASCADE_WINDOW_SEC]
+        collapse = {"startSec": _c0, "cascade": True,
+                    "spells": dict(Counter(str((d.get("lastHit") or {}).get("spellName") or "?") for d in _cw))}
     col_start = collapse.get("startSec")
     spells = collapse.get("spells") or {}
     failures = obs.get("verifiedFailures") or []
@@ -2696,6 +2798,15 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     if mythic and raw.get("available"):
         extra.append("계획   " + RP.plan_line(rplan))
     sr = south_review(raw, duration, rplan) if (raw.get("available") and mythic) else None
+    # 1.4.0 1페 2차 알 파도 배치 · 3페 물어뜯기 흡수 인원
+    se = second_egg_review(raw) if (raw.get("available") and mythic) else None
+    if se:
+        extra.append("2차알  " + se["line"])
+    bites = bite_soak_review(raw) if (raw.get("available") and mythic) else []
+    if bites:
+        extra.append("물어뜯기 흡수 " + " · ".join(
+            f"{mmss(b['sec'])} {len(b['names'])}명 ({', '.join(b['names'])})" + (" ⚠" if len(b["names"]) > BITE_SOAK_PLAN else "")
+            for b in bites) + f" | 인벤 기준 탱 포함 {BITE_SOAK_PLAN}명")
     if sr:
         extra.append("남쪽   " + sr["line"])
         if sr["verdict"] == "bad":
@@ -2788,6 +2899,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         "cause": cause, "hearts": len(hearts), "heartWindows": hearts, "extraLines": extra, "notes": notes,
         "cry": {"kicks": len(cr["kicks"]), "misses": len(cr["misses"]), "byPlayer": cr["byPlayer"], "missNth": cr.get("missNth") or {}, "late": len(cr.get("late") or [])},
         "cryCard": cry_card_lines(cr, log_owner(meta, facts)) if raw.get("available") else [],
+        "cryGrid": [{"label": r["label"], "by": [c["result"] for c in r["casts"]]} for r in (cr.get("addGrid") or [])] if raw.get("available") else [],
+        "secondEgg": se, "biteSoak": bites,
         "myCry": my_cry_line(cr, log_owner(meta, facts)) if raw.get("available") else None,
         "firstKind": first_kind, "heart1EndHp": h1_hp, "rosterNames": sorted({short(r.get("name")) for r in ((facts or {}).get("roster") or [])}), "heart1Short": h1_short, "doomscale": doom_alive, "stages": ulatek_stages(duration, hearts, p3, result == "kill", mythic), "acidCount": len(acid_done), "deathWindows": {k: len(v) for k, v in dwin.items()},
         "plan": plan,

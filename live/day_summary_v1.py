@@ -23,7 +23,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-VERSION = "1.0.34-DAY"
+VERSION = "1.4.0-DAY"
 CACHE_NAME = "day_summary_v1.json"
 SUPPORTED = {3429, 3492}
 
@@ -276,6 +276,11 @@ def try_facts(enc: int, d, use_cache: bool = True) -> dict:
                        "shortKill": sum(1 for x in lake if float(x.get("dur") or 0) <= 2.0 and x.get("lakeKill")),
                        "reset": sum(1 for x in lake if x.get("reset"))}
         res["heart1Short"] = bool(out.get("heart1Short"))
+        # 1.4.0 절규 징별 n번째 차단자 · 2차 알 파도 배치 · 물어뜯기 흡수 인원
+        res["cryGrid"] = out.get("cryGrid") or []
+        se = out.get("secondEgg") or {}
+        res["secondEgg"] = {"side": se.get("side"), "hits": [len(x) for x in se.get("hits") or []]} if se else None
+        res["biteSoak"] = [len(b.get("names") or []) for b in out.get("biteSoak") or []]
     try:
         cache.write_text(json.dumps(res, ensure_ascii=False, default=lambda o: dict(o) if isinstance(o, Counter) else str(o)),
                          encoding="utf-8")
@@ -447,6 +452,34 @@ def _coiled(fs, wipes, summary, todo):
             summary.append("보라구슬 많이 든 사람: " + " · ".join(f"{n} {c}" for n, c in carry.most_common(3)))
 
 
+CRY_SLOT_MIN = 3          # 1.4.0 징별 n번째: 이 트라이 수 이상 본 칸만
+CRY_SLOT_FIXED = 0.7      # 가장 많이 끊은 사람이 이 비율 이상이면 「고정」
+
+
+def cry_slots(fs) -> list[dict]:
+    """1.4.0 징(쫄)마다 n번째 절규를 트라이마다 누가 끊었나 → 고정 / 바뀜 (징 없는 쫄은 뺌)."""
+    slots: dict = {}
+    for f in fs:
+        for row in f.get("cryGrid") or []:
+            lab = str(row.get("label") or "")
+            if not lab or lab.startswith("쫄"):
+                continue
+            for i, by in enumerate(row.get("by") or [], 1):
+                if by == "–":
+                    continue
+                slots.setdefault((lab, i), []).append(by)
+    out = []
+    for (lab, i), xs in sorted(slots.items(), key=lambda kv: (kv[0][1], kv[0][0])):
+        if len(xs) < CRY_SLOT_MIN:
+            continue
+        kicks = Counter(x for x in xs if x != "❌놓침")
+        miss = sum(1 for x in xs if x == "❌놓침")
+        top = kicks.most_common(1)[0] if kicks else (None, 0)
+        fixed = bool(top[0]) and top[1] / len(xs) >= CRY_SLOT_FIXED and miss <= 1
+        out.append({"mark": lab, "nth": i, "n": len(xs), "kicks": dict(kicks), "miss": miss, "top": top[0], "fixed": fixed})
+    return out
+
+
 def _ulatek(fs, wipes, summary, todo):
     egg = [f for f in wipes if "살무사" in str((f.get("cause") or {}).get("group") or "")]
     h1 = sum(1 for f in wipes if f.get("heart1Short"))
@@ -475,7 +508,8 @@ def _ulatek(fs, wipes, summary, todo):
     drops = [p for f in fs for p in (f.get("bigEgg") or {}).get("drops") or []]
     if picks:
         acts = Counter((f.get("south") or {}).get("actual") for f in fs if (f.get("south") or {}).get("actual"))
-        act = {"big_first": "큰 알 먼저(보호막 알 안 깸)", "shield_first": "보호막 알 먼저", "mixed": "섞임"}
+        act = {"big_first": "큰 알 먼저(보호막 알 안 깸)", "shield_first": "보호막 알 먼저", "mixed": "섞임",
+               "shield_two_then_big": "보호막 알 2개 깸"}
         rg = lambda xs: mmss(min(xs)) if mmss(min(xs)) == mmss(max(xs)) else f"{mmss(min(xs))}~{mmss(max(xs))}"
         txt = f"큰 알 들기 {rg(picks)}" + (f" · 넣기 {rg(drops)}" if drops else "") + " (부화 2:54 고정)"
         if acts:
@@ -485,6 +519,33 @@ def _ulatek(fs, wipes, summary, todo):
             txt += f" · 유체 광폭 {enr}"
             todo.append("남쪽 유체는 광폭(산성 배출) 전에 처치 · 광폭 시전 땐 배정된 CC")
         summary.append(txt)
+    # 1.4.0 절규 징별 n번째 차단자 (트라이마다 같은 사람인가)
+    slots = [x for x in cry_slots(fs) if x["nth"] <= 2]   # 3번째부터는 막판(딜이 모자랄 때)이라 고정 여부는 1·2번째만
+    loose = [x for x in slots if not x["fixed"]]
+    if slots:
+        fixed_txt = ", ".join(f"{x['mark']} {x['nth']}번째 {x['top']}" for x in slots if x["fixed"])
+        loose_txt = " · ".join(
+            f"{x['mark']} {x['nth']}번째 (" + ", ".join(f"{k} {v}" for k, v in sorted(x["kicks"].items(), key=lambda kv: -kv[1]))
+            + (f", 놓침 {x['miss']}" if x["miss"] else "") + ")" for x in loose)
+        summary.append("절규 담당 (트라이마다 같은 사람?)" + (f" · 고정: {fixed_txt}" if fixed_txt else "")
+                       + (f" · 바뀜 ⚠ {loose_txt}" if loose_txt else ""))
+        if loose:
+            todo.append("절규 " + ", ".join(f"{x['mark']} {x['nth']}번째" for x in loose[:3]) + " 담당 · 서브를 이름으로 고정 (트라이마다 끊는 사람이 바뀜)")
+    # 1.4.0 1페 2차 알 파도 배치 (울라텍 3시/9시)
+    se = [f["secondEgg"] for f in fs if f.get("secondEgg") and f["secondEgg"].get("side")]
+    if se:
+        sides = Counter(x["side"] for x in se)
+        hit = [sum((x.get("hits") or [0, 0, 0])[i] for x in se) for i in range(3)]
+        hit_pulls = sum(1 for x in se if any(x.get("hits") or []))
+        summary.append("1페 2차 알 울라텍 " + " · ".join(f"{k} {v}트" for k, v in sorted(sides.items()))
+                       + (f" · 알 든 채 맞음 ①{hit[0]} ②{hit[1]} ③{hit[2]} ({hit_pulls}트)" if any(hit) else " · 알 든 채 맞음 없음"))
+        if hit[0]:
+            todo.append("1:19 울라텍 자리(3시/9시) 콜 → 알 든 사람은 그 배치의 ① 꼬리 파도(1:53)부터 피하기 (②③ 자리도 그 배치로 정해짐)")
+    # 1.4.0 3페 물어뜯기 흡수 인원
+    over = [(f.get("tryNo"), n) for f in fs for n in f.get("biteSoak") or [] if n > 3]
+    if over:
+        summary.append("3페 물어뜯기 흡수 3명 넘음 " + ", ".join(f"#{t} {n}명" for t, n in over) + " (인벤 기준 탱 포함 3명)")
+        todo.append("3페 물어뜯기 흡수는 정해진 3명만 (넘치면 13초 뒤 불안정한 정화가 그만큼 더 터짐) · 7:52 어미의 분노 뒤 도발할 탱 미리 정하기")
     # 1.0.30 흉물 곪은 폭발 돔 밖 → 전멸 (그 뒤 똥물은 리셋)
     dome = [f for f in wipes if (f.get("cause") or {}).get("code") == "PUS_DOME"]
     if dome:

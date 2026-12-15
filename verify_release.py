@@ -463,7 +463,7 @@ print('1.0.33 GATE PASS — ulatek potion ids · boss echo')
 
 # 1.0.34: 똬리 암영폭탄 뒤 힐러 이탈 10초부터
 _d34 = (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8')
-assert 'VERSION = "1.0.34-DAY"' in _d34 and 'BOMB_ISOLATE_MIN_SEC = 10.0' in _d34 and 'ISOLATE_MIN_SEC = 5.0' in _d34, '1.0.34: bomb isolation'
+assert 'VERSION = "1.4.0-DAY"' in _d34 and 'BOMB_ISOLATE_MIN_SEC = 10.0' in _d34 and 'ISOLATE_MIN_SEC = 5.0' in _d34, '1.0.34: bomb isolation'
 assert '("1.0.34", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_0_34_bomb_isolation.py').is_file() and (ROOT/'README_1_0_34.md').is_file()
 _u34 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
@@ -529,4 +529,6 @@ assert (ROOT/'qa/test_public_1_4_0_ulatek_cry_check.py').is_file()
 assert '"shield_two_then_big":' in (ROOT/'live/raid_plans.py').read_text(encoding='utf-8') and '("shield_two_then_big", SOUTH_SHORT["shield_two_then_big"])' in (ROOT/'live/raid_plans_ui.py').read_text(encoding='utf-8'), '1.4.0: south two-shield option'
 assert 'elif tactic == "shield_two_then_big":' in _u140 and 'cause["code"] = "TANK_DEATH_CHAIN"' in _u140, '1.4.0: south two-shield verdict · tank death chain'
 assert (ROOT/'qa/test_public_1_4_0_south_two.py').is_file()
-print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order · south two-shield · tank chain')
+assert 'def second_egg_review(' in _u140 and 'def bite_soak_review(' in _u140 and 'def death_cascade_start(' in _u140 and '_tc0 = _col0 if _col0 is not None else _tc_cascade' in _u140, '1.4.0: second egg · bite soak · cascade tank chain'
+assert 'def cry_slots(' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8') and (ROOT/'qa/test_public_1_4_0_ulatek_remaining.py').is_file(), '1.4.0: day cry slots'
+print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order · south two-shield · tank chain · second egg · bite soak · cry slots')
