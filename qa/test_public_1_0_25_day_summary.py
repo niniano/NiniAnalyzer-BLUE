@@ -165,8 +165,7 @@ class DayBoardPanelTests(unittest.TestCase):
             st["jobs"][key] = {"i": 2, "n": 18, "new": 16, "t0": 0, "done": False, "res": None}
             with mock.patch.object(app, "after"):
                 db._poll(app, key)
-            txt = " ".join(w.cget("text") for w in st["panel"]["left"].winfo_children())
-            self.assertIn("멈춘 거 아님", txt)
+            txt = st["panel"]["prog"]["label"].cget("text")   # 1.4.1: 설명 줄 대신 진행 막대 + 한 줄
             self.assertIn("2/18", txt)
         finally:
             app.destroy()

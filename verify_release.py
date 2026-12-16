@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.4.0"' in gui
+assert 'PUBLIC_APP_VERSION = "1.4.1"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.4.0"' in iss
+assert '#define AppVersion "1.4.1"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -501,7 +501,7 @@ print('1.2.0 GATE PASS — coiled gravebound fight-wide check · gravebound deat
 
 # 1.2.1: 기믹 시간축 툴팁이 가끔 계속 남던 것
 assert 'def _b3750_keep_tooltip(' in gui and 'self._b3750_poll_tooltip(250)' in gui, '1.2.1: timeline tooltip never sticks'
-assert 'widget.bind("<Enter>", self._b3750_keep_tooltip, add="+")' in gui
+assert '_arm_b3750_tooltip_hover_guard' not in gui, '1.4.1: popup hover no longer keeps the tooltip (icon owns it)'
 assert '("1.2.1", [' in (ROOT/'live/public_onboarding.py').read_text(encoding='utf-8')
 assert (ROOT/'qa/test_public_1_2_1_tooltip_never_sticks.py').is_file() and (ROOT/'README_1_2_1.md').is_file()
 print('1.2.1 GATE PASS — timeline tooltip close')
@@ -532,3 +532,7 @@ assert (ROOT/'qa/test_public_1_4_0_south_two.py').is_file()
 assert 'def second_egg_review(' in _u140 and 'def bite_soak_review(' in _u140 and 'def death_cascade_start(' in _u140 and '_tc0 = _col0 if _col0 is not None else _tc_cascade' in _u140, '1.4.0: second egg · bite soak · cascade tank chain'
 assert 'def cry_slots(' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8') and (ROOT/'qa/test_public_1_4_0_ulatek_remaining.py').is_file(), '1.4.0: day cry slots'
 print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order · south two-shield · tank chain · second egg · bite soak · cry slots')
+_db141 = (ROOT/'live/day_board.py').read_text(encoding='utf-8')
+assert 'def progress_parts(' in _db141 and 'pr["canvas"].coords("fill"' in _db141 and '멈춘 거 아님)' not in _db141, '1.4.1: day summary progress bar'
+assert (ROOT/'qa/test_public_1_4_1_day_progress.py').is_file() and (ROOT/'README_1_4_1.md').is_file()
+print('1.4.1 GATE PASS — day summary progress bar · timeline tooltip')

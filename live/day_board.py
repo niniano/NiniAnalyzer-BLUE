@@ -2,7 +2,7 @@
 
 - 보드 아래에 칸 하나: 「최종 정리」(그날 수치)
 - 1.0.27: 보완사항(다음 주에 고칠 것)은 오른쪽 「보완사항」 칸(예전 「다음 풀 전에 말할 것」)에 전부 (3개 제한 없음)
-- 계산은 뒤에서 (원본 로그 좌표를 한 번 더 읽어서 트라이당 몇 초) · 도는 동안 「멈춘 거 아님」 표시
+- 계산은 뒤에서 (원본 로그 좌표를 한 번 더 읽어서 트라이당 몇 초) · 도는 동안 진행 막대 + 「계산 중 i/n」 (1.4.1)
 - 끝나면 보드를 다시 그림: 트라이 한눈에 = 결론 모듈 첫 실수 · 반복 실패 = 원인 묶음 · 보완사항 칸 = 보완사항 전부
 - 지원 보스(똬리 · 울라텍)가 아니면 칸을 숨긴다. 계산 결과는 트라이 폴더 day_summary_v1.json 에 저장 (기존 파일은 안 지움)
 """
@@ -59,6 +59,7 @@ def _fill(app, res) -> None:
     if not p:
         return
     th, fb = p["th"], p["fb"]
+    p.pop("prog", None)
     for w in p["left"].winfo_children():
         w.destroy()
     for line in res.get("summary") or []:
@@ -66,15 +67,45 @@ def _fill(app, res) -> None:
                  wraplength=th.px(1000)).pack(fill="x", anchor="w", pady=(0, th.px(3)))
 
 
-def _waiting(app, text) -> None:
+PROG_W, PROG_H = 260, 8   # 1.4.1 진행 막대 (논리 px)
+
+
+def progress_parts(job) -> tuple[int, int, int, int]:
+    """(i, n, 퍼센트, 남은 초)."""
+    i, n, new = int(job.get("i") or 0), int(job.get("n") or 0), int(job.get("new") or 0)
+    pct = int(round(100 * i / n)) if n else 0
+    left = max(0, int((min(new, n - i)) * SEC_PER_TRY))
+    return i, n, max(0, min(100, pct)), left
+
+
+def _left_text(left: int) -> str:
+    return (f" · 남은 약 {left // 60}분 {left % 60}초" if left >= 60 else f" · 남은 약 {left}초" if left else "")
+
+
+def _waiting(app, job) -> None:
+    """1.4.1: 설명 줄은 빼고 진행 막대 + 「계산 중 i/n · 퍼센트 · 남은 시간」 한 줄."""
     p = _st(app).get("panel")
     if not p:
         return
     th, fb = p["th"], p["fb"]
-    for w in p["left"].winfo_children():
-        w.destroy()
-    tk.Label(p["left"], text=text, bg=th.PANEL_BG, fg=th.ORANGE, font=(fb, 10), anchor="w", justify="left",
-             wraplength=th.px(620)).pack(fill="x", anchor="w")
+    i, n, pct, left = progress_parts(job)
+    text = f"계산 중 {i}/{n} · {pct}%" + _left_text(left)
+    pr = p.get("prog")
+    if not pr or not pr["canvas"].winfo_exists():
+        for w in p["left"].winfo_children():
+            w.destroy()
+        row = tk.Frame(p["left"], bg=th.PANEL_BG)
+        row.pack(fill="x", anchor="w")
+        cv = tk.Canvas(row, width=th.px(PROG_W), height=th.px(PROG_H), bg=th.PANEL_BG, highlightthickness=0, bd=0)
+        cv.pack(side="left", padx=(0, th.px(10)))
+        track = getattr(th, "CARD_BORDER", th.MUTED)
+        cv.create_rectangle(0, 0, th.px(PROG_W), th.px(PROG_H), fill=track, outline="", tags="track")
+        cv.create_rectangle(0, 0, 0, th.px(PROG_H), fill=th.ORANGE, outline="", tags="fill")
+        lab = tk.Label(row, text=text, bg=th.PANEL_BG, fg=th.MUTED, font=(fb, 10), anchor="w")
+        lab.pack(side="left")
+        pr = p["prog"] = {"canvas": cv, "label": lab}
+    pr["canvas"].coords("fill", 0, 0, int(th.px(PROG_W) * pct / 100), th.px(PROG_H))
+    pr["label"].configure(text=text)
 
 
 # ------------------------------------------------------------------ 계산 (뒤에서)
@@ -132,14 +163,9 @@ def _poll(app, key) -> None:
         _coach_redraw(app)
     if st.get("shown") == key:
         p = st.get("panel")
-        i, n, new = job["i"], job["n"], job["new"]
-        left = max(0, int((min(new, n - i)) * SEC_PER_TRY))
-        msg = (f"계산 중 {i}/{n}트 · 원본 로그에서 위치·디버프를 다시 읽느라 오래 걸려요 (멈춘 거 아님)"
-               + (f" · 남은 약 {left // 60}분 {left % 60}초" if left >= 60 else f" · 남은 약 {left}초" if left else "")
-               + "\n한 번 계산하면 저장돼서 다음부터는 바로 나와요.")
         if p:
-            p["sub"].set(f"계산 중 {i}/{n} · 멈춘 거 아님")
-        _waiting(app, msg)
+            p["sub"].set("")           # 1.4.1: 오른쪽 「계산 중 · 멈춘 거 아님」 대신 아래 진행 막대
+        _waiting(app, job)
     try:
         app.after(POLL_MS, lambda: _poll(app, key))
     except Exception:
@@ -205,10 +231,10 @@ _BOSS_NAME = {3429: "똬리의 제단", 3492: "울라텍"}
 
 
 def _progress_text(job) -> str:
-    i, n, new = job["i"], job["n"], job["new"]
-    left = max(0, int((min(new, n - i)) * SEC_PER_TRY))
-    return (f"계산 중 {i}/{n}트 · 원본 로그에서 위치·디버프를 다시 읽느라 오래 걸려요 (멈춘 거 아님)"
-            + (f" · 남은 약 {left // 60}분 {left % 60}초" if left >= 60 else f" · 남은 약 {left}초" if left else ""))
+    """세션 화면 「오늘의 교정」(글자 칸)용 — 막대를 글자로 (1.4.1)."""
+    i, n, pct, left = progress_parts(job)
+    filled = int(round(pct / 10))
+    return f"{'▰' * filled}{'▱' * (10 - filled)} 계산 중 {i}/{n} · {pct}%" + _left_text(left)
 
 
 def fill_session_coach(app, rows, session_date) -> None:
@@ -260,7 +286,7 @@ def _coach_redraw(app) -> None:
             if res is None:
                 job = st["jobs"].get(k)
                 t.insert("end", f"{name}\n", "issue")
-                t.insert("end", (_progress_text(job) if job else "계산 준비 중 (멈춘 거 아님)") + "\n", "check")
+                t.insert("end", (_progress_text(job) if job else "계산 준비 중") + "\n", "check")
                 continue
             t.insert("end", f"{name} · {res.get('tries', 0)}트\n", "issue")
             todo = res.get("todo") or []

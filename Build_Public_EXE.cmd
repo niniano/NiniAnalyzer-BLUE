@@ -163,6 +163,9 @@ if errorlevel 1 goto FAIL
 echo [CHECK] 1.4.0 ulatek cry interrupt order...
 py -3 -m unittest discover -s qa -p "test_public_1_4_0*.py" -v
 if errorlevel 1 goto FAIL
+echo [CHECK] 1.4.1 day summary progress bar...
+py -3 -m unittest discover -s qa -p "test_public_1_4_1*.py" -v
+if errorlevel 1 goto FAIL
 echo [CHECK] Try mouse-wheel GUI regressions...
 py -3 -m unittest discover -s qa -p test_nini_stage2_2_1_gui_regression.py -v
 if errorlevel 1 goto FAIL
@@ -178,8 +181,8 @@ if errorlevel 1 goto FAIL
 call "%~dp0Build_Installer_Only.cmd" nopause
 if errorlevel 1 goto FAIL
 echo.
-echo [DONE] dist\NiniAnalyzer_Public_1.4.0_Setup_Windows_x64.exe   (give this to guild members)
-echo [DONE] dist\NiniAnalyzer_Public_1.4.0_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
+echo [DONE] dist\NiniAnalyzer_Public_1.4.1_Setup_Windows_x64.exe   (give this to guild members)
+echo [DONE] dist\NiniAnalyzer_Public_1.4.1_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
 pause
 exit /b 0
 :FAIL
