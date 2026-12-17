@@ -47,7 +47,8 @@ class FakeApp:
 
 if G is not None:
     for _name in ("_b3750_maybe_hide_tooltip", "_b3750_poll_tooltip", "_b3750_keep_tooltip",
-                  "_cancel_b3750_tooltip_hide", "_schedule_b3750_tooltip_hide"):
+                  "_cancel_b3750_tooltip_hide", "_schedule_b3750_tooltip_hide",
+                  "_b3750_destroy_stray_tooltips"):
         setattr(FakeApp, _name, getattr(G.App, _name))
 
 

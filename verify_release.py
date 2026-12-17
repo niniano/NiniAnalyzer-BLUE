@@ -535,4 +535,6 @@ print('1.4.0 GATE PASS — ulatek cry miss marker-nth · per-add order · south 
 _db141 = (ROOT/'live/day_board.py').read_text(encoding='utf-8')
 assert 'def progress_parts(' in _db141 and 'pr["canvas"].coords("fill"' in _db141 and '멈춘 거 아님)' not in _db141, '1.4.1: day summary progress bar'
 assert (ROOT/'qa/test_public_1_4_1_day_progress.py').is_file() and (ROOT/'README_1_4_1.md').is_file()
-print('1.4.1 GATE PASS — day summary progress bar · timeline tooltip')
+assert 'def _b3750_new_tooltip_window' in gui and 'def _b3750_destroy_stray_tooltips' in gui and 'containing(px, py) is None' in gui, '1.4.1: orphan tooltip windows'
+assert (ROOT/'qa/test_public_1_4_1_tooltip_orphans.py').is_file()
+print('1.4.1 GATE PASS — day summary progress bar · timeline tooltip · orphan tooltips')

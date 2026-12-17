@@ -5231,6 +5231,40 @@ class App(tk.Tk):
                 pass
         self.b3750_tooltip_hide_after_id = None
 
+    def _b3750_new_tooltip_window(self):
+        """1.4.1 (「보스 스킬 툴팁이 안 없어짐」): 툴팁 창은 만들자마자 등록한다.
+
+        예전에는 창을 다 꾸민 뒤에야 b3641_timeline_tooltip 에 넣었다. 그 사이 다른 아이콘의
+        <Enter>/<Leave> 가 끼어들거나 꾸미다 예외가 나면, 먼저 만든 창은 아무도 모르는 창이 되어
+        닫기 확인(polling)에서 빠지고 화면에 영원히 남았다. 이제 만든 창은 전부 목록에 넣고,
+        닫을 때 목록 전체를 닫는다.
+        """
+        win = tk.Toplevel(self)
+        win.wm_overrideredirect(True)
+        reg = getattr(self, "_b3750_tooltip_windows", None)
+        if not isinstance(reg, list):
+            reg = []
+        reg.append(win)
+        self._b3750_tooltip_windows = reg
+        self.b3641_timeline_tooltip = win
+        return win
+
+    def _b3750_destroy_stray_tooltips(self, keep=None):
+        """현재 툴팁(keep)이 아닌 등록 창은 모두 닫는다."""
+        reg = getattr(self, "_b3750_tooltip_windows", None)
+        if not isinstance(reg, list):
+            reg = []
+        alive = []
+        for w in reg:
+            if keep is not None and w is keep:
+                alive.append(w)
+                continue
+            try:
+                w.destroy()
+            except Exception:
+                pass
+        self._b3750_tooltip_windows = alive
+
     def _hide_b3641_timeline_tooltip(self, _event=None):
         self._cancel_b3750_tooltip_hide()
         win = getattr(self, "b3641_timeline_tooltip", None)
@@ -5239,6 +5273,7 @@ class App(tk.Tk):
                 win.destroy()
             except Exception:
                 pass
+        self._b3750_destroy_stray_tooltips()
         self.b3641_timeline_tooltip = None
         self.b3750_tooltip_source_canvas = None
         self.b3750_tooltip_source_item = None
@@ -5268,6 +5303,15 @@ class App(tk.Tk):
         item = getattr(self, "b3750_tooltip_source_item", None)
         if canvas is None or item is None:
             return False
+        # 1.4.1: 그 화면 자리에 분석기가 아니라 다른 프로그램 창(WoW 등)이 덮여 있으면
+        # 좌표가 아이콘 위여도 '아이콘 위'가 아니다. Tk 는 그 자리 위젯을 못 찾으면 None.
+        containing = getattr(self, "winfo_containing", None)
+        if callable(containing):
+            try:
+                if containing(px, py) is None:
+                    return False
+            except Exception:
+                pass
         try:
             if not int(canvas.winfo_ismapped()):
                 return False
@@ -5287,7 +5331,9 @@ class App(tk.Tk):
         아이콘을 두 번 연속 벗어나면 닫는다. 누락된 <Leave> 도 polling 으로 복구한다."""
         self.b3750_tooltip_hide_after_id = None
         if getattr(self, "b3641_timeline_tooltip", None) is None:
+            self._b3750_destroy_stray_tooltips()      # 1.4.1: 주인 없는 창도 정리
             return
+        self._b3750_destroy_stray_tooltips(keep=self.b3641_timeline_tooltip)
         if self._b3750_pointer_still_owns_tooltip():
             self.b3750_tooltip_misses = 0
             self._b3750_poll_tooltip(250)
@@ -5404,16 +5450,14 @@ class App(tk.Tk):
             self._b3750_keep_tooltip()
             return
         self._hide_b3641_timeline_tooltip()
-        win = tk.Toplevel(self)
-        win.wm_overrideredirect(True)
+        win = self._b3750_new_tooltip_window()
+        self._b3750_set_tooltip_source(source_canvas, source_item, key)
+        self._b3750_keep_tooltip()          # 꾸미다 실패해도 닫기 확인은 이미 돈다
         tk.Label(
             win, text=text, justify="left", bg="#111111", fg="#f4f4df",
             relief="solid", bd=1, padx=_px(7), pady=_px(5), font=(FONT_BODY, 9),
         ).pack()
         self._b3750_place_tooltip_in_analyzer(event, win, offset=20)
-        self.b3641_timeline_tooltip = win
-        self._b3750_set_tooltip_source(source_canvas, source_item, key)
-        self._b3750_keep_tooltip()
 
     def _bind_b3641_timeline_tip(self, canvas, item, text):
         if not item or not text:
@@ -5481,8 +5525,9 @@ class App(tk.Tk):
 
         self._hide_b3641_timeline_tooltip()
         BG, MUTED, TEXT, LINE = "#090e13", "#aeb6bf", "#e3e8ed", "#35404a"
-        win = tk.Toplevel(self)
-        win.wm_overrideredirect(True)
+        win = self._b3750_new_tooltip_window()
+        self._b3750_set_tooltip_source(source_canvas, source_item, key)
+        self._b3750_keep_tooltip()          # 1.4.1: 꾸미기 전에 등록 · 닫기 확인 시작
         win.configure(bg=BG)
         outer = tk.Frame(win, bg=BG, highlightbackground="#47515c", highlightthickness=1, bd=0)
         outer.pack(fill="both", expand=True)
@@ -5556,9 +5601,6 @@ class App(tk.Tk):
 
         tk.Frame(outer, bg=BG, height=_px(6)).pack()
         self._b3750_place_tooltip_in_analyzer(event, win, offset=20)
-        self.b3641_timeline_tooltip = win
-        self._b3750_set_tooltip_source(source_canvas, source_item, key)
-        self._b3750_keep_tooltip()
 
     def _bind_b3750_skill_tip(self, canvas, item_id, data, reference=False):
         if not item_id or not data:
