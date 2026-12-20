@@ -27,6 +27,12 @@ from live import raid_plans as RP
 VERSION = "ULATEK-CONCLUSION-V3.2"   # 1.0.34 꼬리(선혈 방울꼬리) 평타 사망은 「꼬리 평타 · 탱이 꼬리에 없음」 · 시간 한계 전멸은 시간 초과 · 2심장 뒤 리셋은 1심장 미달 탓 안 함 · 놓친 절규 뒤 6초 안 3명 사망이면 절규 뿌리 · 로그 거리 밖 유체 산성 배출도 공대 피해로 셈 · 큰 알 늦음은 공대 계획 들기 시각 기준 · 절규 앞 산성 배출 표시 · 킬 참고 9:23~10:02 · 약화된 파멸비늘이 탱 먼저 → 줄줄이 · 1.0.33 빛의 잠재력 · 액화 광택제도 물약으로 셈 · 사이페 똬리 조원 빠짐 → 똬리 사망 → 막페 인원 부족 · 1.0.32 절규 놓침은 살무사 없어도 뿌리 · 알 운반 조언(꼬리 내려찍기 소킹까지) · 1.0.31 살무사 기준(리셋 · 몰살) · 절규 놓침 · 리셋 전 원인 (V2.6 1.0.30 흉물 돔 · 리셋)
 BOSS_NPC = "-257758-"
 CRY = 1305650
+# 1.5.0 2페 파멸비늘 감시관 「악의」: 시전 1.5초 → 채널(공대 전체) · 끊으면 채널도 멈춤.
+#   보통 3:03 · 3:06 쯤 감시관마다 1번씩 → 둘 다 차단. 시전이 성공해서 채널이 돈 동안 3명 넘게 죽으면 그게 뿌리.
+MALICE = 1290779
+MALICE_DEATH_AFTER = 3.0         # 채널 끝(끊김) 뒤 이 시간 안 사망까지 셈
+MALICE_DEATHS_MIN = 3
+FANG_LOW_HP = 50.0               # 1.5.0 송곳니 줄 첫 핏줄 틱 뒤 공대 피 중앙값이 이보다 낮으면 ⚠ (12/17 8트 36% → 전멸 · 킬 판 77~80%)
 UNCHECKED_RAGE = 1301007
 KILL_TIME_MYTHIC = "9:23~10:02 처치"   # 10/14 너프 후 다른 공대 신화 킬 10개 9:50~10:02 (WCL 2026-10-14~21) · 1.0.34 실측 신화 킬 9:23 · 9:45 (2심장 뒤 처치도 있음)
 TIME_LIMIT_SEC = 603            # 킬은 전부 9:50~10:02, 10:08·10:11 전멸은 보스 1% → 약 10:05가 사실상 시간 한계
@@ -248,6 +254,8 @@ HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
 
 NEXT = {
     "unchecked_rage": "탱 교대·도발 공백 없이 울라텍 근접 대상을 유지하세요 (막을 수 없는 분노 0회).",
+    "bite_oversoak": "뱀의 물어뜯기는 빨간원 대상 + 미리 정한 흡수자만 (탱 포함 3명) · 나머지는 빨간원에서 떨어지기 — 흡수한 사람마다 13초 뒤 불안정한 정화가 터져 옆 사람까지 맞힘.",
+    "malice": "감시관 악의: 감시관마다 3:03 · 3:06 쯤 한 번씩 · 시전 1.5초 안에 차단 (1번 · 2번 차단자 정하고 서브 1명) · 시전이 끝나면 채널이라 바로 끊기.",
     "anguished_cry": "절규 차단: 파멸비늘마다 징 조(별·다야·엑스·해골)가 주시 잡고 브레스 직후 차단 · 2짤은 심장·파도와 겹치니 원딜 커버 2명.",
     "acid_purge": "유체 찍딜 콜(피 많은 유체 먼저) · 탱이 유체 뭉치기 · 광폭 「산성 배출」 시전엔 배정 CC(혼회·충파).",
     "heart1_dps": "1심장 66% 미달: 작쫄은 기력 보충용이라 광딸 금지, 심장 구간엔 심장 타겟 딜 집중.",
@@ -365,7 +373,8 @@ def scan_raw(raw_path, start_ts: str) -> dict:
            "coilCasts": [], "coilSoak": [], "fang": [], "eggBurst": [], "potions": [],
            "shell": [], "yolk": [], "lake": [], "veinFresh": [], "veinTick": [], "dmgAll": {}, "dmgViper": {}, "waveHits": [], "viperSeen": {}, "viperSting": [], "viperStun": [], "rage": [],
            "bigEgg": [], "bigEggHatch": [], "roar": [], "membrane": [],
-           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}, "pus": [], "frontWave": [], "biteSoak": []}
+           "brood": {"eggs": {}, "swarm": {}, "ooze": {}}, "pus": [], "frontWave": [], "biteSoak": [],
+           "malice": [], "veinHp": []}
     p = Path(raw_path) if raw_path else None
     if p is None or not p.is_file():
         for name in ("raw.log.gz", "raw.log"):
@@ -403,6 +412,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
     brood_toks = (BROOD_EGG_NPC.encode(), SWARM_NPC.encode(), RAWLING_NPC.encode())
     pus_tok = f",{PUS_BLAST},".encode()
     front_tok, bsoak_tok = f",{FRONT_WAVE},".encode(), f",{BITE_SOAK},".encode()
+    malice_tok = f",{MALICE},".encode()
     opener = gzip.open if str(p).endswith(".gz") else open
     last_hp = -1.0
     with opener(p, "rb") as fh:
@@ -430,7 +440,9 @@ def scan_raw(raw_path, start_ts: str) -> dict:
             if b"_DAMAGE," in raw[:90] and (b",Player-" in raw[:120] or b",Pet-" in raw[:120]):
                 _dmg_bucket(raw, start, out)   # 1.0.22 공대가 무엇을 쳤나 (초 단위 합)
             is_x = ((front_tok in raw and b"SPELL_CAST_SUCCESS" in raw)
-                    or (bsoak_tok in raw and b"SPELL_AURA_APPLIED" in raw and b",Player-" in raw))
+                    or (bsoak_tok in raw and b"SPELL_AURA_APPLIED" in raw and b",Player-" in raw)
+                    or (malice_tok in raw and (b"SPELL_CAST_" in raw[:60] or b"SPELL_INTERRUPT" in raw[:60]
+                                               or b"SPELL_AURA_REMOVED" in raw[:60])))
             if not (is_boss or is_cry or is_pet or is_doom or is_weak or is_acid or is_vein or is_prey or is_plan or is_egg2 or is_brood or is_pus or is_x):
                 continue
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
@@ -454,6 +466,11 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                 elif sid == str(VEIN_TICK) and ev == "SPELL_DAMAGE" and f[5].startswith("Player-"):
                     try:   # 1.0.23 역병의 핏줄 틱 (방어 전 피해)
                         out["veinTick"].append((round(s, 3), int(float(f[-10]))))
+                    except (TypeError, ValueError, IndexError):
+                        pass
+                    try:   # 1.5.0 틱 맞은 뒤 그 사람 HP% (고급 전투 기록 · 정보 유닛 = 맞은 사람)
+                        if len(f) > 15 and f[12] == f[5] and int(f[15]) > 0:
+                            out["veinHp"].append((round(s, 3), round(100.0 * int(f[14]) / int(f[15]), 1)))
                     except (TypeError, ValueError, IndexError):
                         pass
                 elif sid == str(EGG_BURST):
@@ -516,6 +533,10 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                     out["frontWave"].append({"sec": round(s, 3), "x": xy[0], "y": xy[1]})
                 elif f[9] == str(BITE_SOAK) and ev == "SPELL_AURA_APPLIED" and f[5].startswith("Player-"):
                     out["biteSoak"].append({"sec": round(s, 3), "target": short(f[6])})
+                elif f[9] == str(MALICE) and ev in ("SPELL_CAST_START", "SPELL_CAST_SUCCESS", "SPELL_AURA_REMOVED"):
+                    out["malice"].append({"sec": round(s, 3), "event": ev, "src": f[1]})
+            if is_x and len(f) > 12 and ev == "SPELL_INTERRUPT" and f[12] == str(MALICE):
+                out["malice"].append({"sec": round(s, 3), "event": ev, "src": f[5], "by": short(f[2])})
             if is_pus and len(f) > 9 and f[9] == str(PUS_BLAST):
                 if ev == "SPELL_CAST_SUCCESS":
                     if not out["pus"] or s - out["pus"][-1]["sec"] > 3.0:
@@ -962,12 +983,16 @@ def fang_review(raw: dict) -> list[dict]:
             judge = " · 따로 끊김 ❌ (" + ", ".join(f"{n} {mmss(t)}" for t, n in broke[:6]) + ")"
         else:
             judge = ""
+        # 1.5.0 첫 틱 뒤 공대 피 (중앙값) — 12/17 8트 36% 에서 다음 틱 108만에 13명 사망 · 킬 판은 77~80%
+        hp1 = sorted(h for t, h in (raw.get("veinHp") or []) if broke and abs(float(t) - broke[0][0]) <= 0.6)
+        hp_med = hp1[len(hp1) // 2] if len(hp1) >= 5 else None
         line = (f"송곳니 줄 {len(tg)}개 {mmss(lo)}" + (f" · 끊김 {mmss(broke[0][0])}~{mmss(broke[-1][0])} ({spread:.1f}초 차이)" if broke else " · 안 끊김")
-                + judge + (f" · {len(tg) - len(broke)}개 안 끊김" if broke and len(broke) < len(tg) else ""))
+                + judge + (f" · {len(tg) - len(broke)}개 안 끊김" if broke and len(broke) < len(tg) else "")
+                + (f" · 첫 틱 뒤 공대 피 중앙 {hp_med:.0f}%" + (" ⚠ 낮음" if hp_med < FANG_LOW_HP else "") if hp_med is not None else ""))
         out.append({"sec": lo, "count": len(tg), "broken": len(broke), "spread": spread, "sync": sync, "line": line,
                     "late": [{"name": n, "sec": t, "after": d} for t, n, d in late],
                     "waited": [{"name": n, "sec": t, "after": d} for t, n, d in waited],
-                    "ticks": len(ticks), "extraTicks": extra, "peakTick": round(peak)})
+                    "ticks": len(ticks), "extraTicks": extra, "peakTick": round(peak), "hpMed": hp_med})
     return out
 
 
@@ -1756,6 +1781,63 @@ def second_egg_review(raw: dict) -> dict | None:
     return {"side": side, "frontSec": t0, "order": list(order), "hits": hits, "line": line}
 
 
+def malice_review(raw: dict, deaths: list | None = None) -> list[dict]:
+    """1.5.0 2페 파멸비늘 감시관 「악의」 시전마다 [{sec, kicked, by, chan:(시작, 끝) | None, stopBy, dead}].
+
+    끊긴 시전 = 시전 시작 뒤 성공 전에 차단 · 못 끊은 시전 = 성공(채널 시작) → 채널 끝(오라 사라짐 · 채널 중 차단).
+    dead = 채널 시작 ~ 끝 + 3초 안에 마지막 타격이 악의인 사망.
+    """
+    ev = sorted((raw or {}).get("malice") or [], key=lambda e: float(e["sec"]))
+    out = []
+    for i, e in enumerate(ev):
+        if e["event"] != "SPELL_CAST_START":
+            continue
+        t0, src = float(e["sec"]), e.get("src")
+        nxt = next((x for x in ev[i + 1:] if x.get("src") == src and x["event"] in ("SPELL_CAST_START", "SPELL_CAST_SUCCESS", "SPELL_INTERRUPT")), None)
+        row = {"sec": round(t0, 1), "kicked": False, "by": None, "chan": None, "stopBy": None, "dead": []}
+        if nxt and nxt["event"] == "SPELL_INTERRUPT":
+            row.update(kicked=True, by=nxt.get("by"))
+        elif nxt and nxt["event"] == "SPELL_CAST_SUCCESS":
+            c0 = float(nxt["sec"])
+            j = ev.index(nxt)
+            stop = next((x for x in ev[j + 1:] if x.get("src") == src and x["event"] in ("SPELL_AURA_REMOVED", "SPELL_INTERRUPT", "SPELL_CAST_START")), None)
+            c1 = float(stop["sec"]) if stop and stop["event"] != "SPELL_CAST_START" else c0 + 6.0
+            row["chan"] = (round(c0, 1), round(c1, 1))
+            if stop and stop["event"] == "SPELL_INTERRUPT":
+                row["stopBy"] = stop.get("by")
+            elif stop and stop["event"] == "SPELL_AURA_REMOVED":
+                k = ev.index(stop)
+                kk = next((x for x in ev[k:k + 3] if x["event"] == "SPELL_INTERRUPT" and abs(float(x["sec"]) - c1) <= 0.1), None)
+                if kk:
+                    row["stopBy"] = kk.get("by")
+            for d in deaths or []:
+                ds = float(d.get("sec") or 0)
+                lh = d.get("lastHit") or {}
+                if c0 <= ds <= c1 + MALICE_DEATH_AFTER and (int(lh.get("spellID") or 0) == MALICE or str(lh.get("spellName") or "") == "악의"):
+                    n = short(d.get("name"))
+                    if n not in row["dead"]:
+                        row["dead"].append(n)
+        else:
+            continue
+        out.append(row)
+    return out
+
+
+def malice_line(rows: list[dict]) -> str | None:
+    if not rows:
+        return None
+    parts = []
+    for r in rows:
+        if r["kicked"]:
+            parts.append(f"{mmss(r['sec'])} 차단 ✅ {r['by'] or ''}".rstrip())
+        else:
+            c0, c1 = r["chan"]
+            parts.append(f"{mmss(r['sec'])} 못 끊음 ❌ → 채널 {mmss(c0)}~{mmss(c1)}"
+                         + (f" ({r['stopBy']} 끊음)" if r.get("stopBy") else "")
+                         + (f" · 악의로 {len(r['dead'])}명 사망" if r["dead"] else ""))
+    return "감시관 악의 " + " · ".join(parts)
+
+
 def bite_soak_review(raw: dict) -> list[dict]:
     """1.4.0 3페 뱀의 물어뜯기 흡수(맹독 섭취) 인원 — 물어뜯기마다 (3초 안 묶음). 인벤 기준 탱 포함 3명."""
     out: list[dict] = []
@@ -2037,6 +2119,14 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             _cry_root = {"sec": float(_miss[0]["sec"]), "n": len(_miss), "nth": [m.get("nth") for m in _miss],
                          "viper": vchain}
             vchain = None
+    # 1.5.0 감시관 악의 못 끊음 → 채널 동안 3명 넘게 사망 → 붕괴 · 절규처럼 차단 실패 뿌리
+    #   (_cry_root 에 kind="malice" 로 실어서 절규와 같은 자리에서 다른 뿌리를 막음)
+    if _cry_root is None and raw.get("available") and _col0 is not None and result != "kill":
+        for _mr in malice_review(raw, deaths):
+            if _mr["chan"] and len(_mr["dead"]) >= MALICE_DEATHS_MIN and float(_mr["chan"][0]) - 2.0 <= float(_col0) <= float(_mr["chan"][1]) + 5.0:
+                _cry_root = {"kind": "malice", "sec": float(_mr["sec"]), "n": 1, "nth": [], "viper": vchain, "row": _mr}
+                vchain = None
+                break
     # V5.4.11 안 든 큰 알 → 4:24 게걸스러운 파멸비늘 → 공포의 포효 N명 → 붕괴 (11/19 7트)
     roar_chain = None
     if raw.get("available") and mythic and result != "kill" and _col0 is not None:
@@ -2261,7 +2351,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             if tank_chain is not None:
                 break
 
-    if _cry_root:
+    if _cry_root and _cry_root.get("kind") == "malice":
+        first = f"{stage_at(_cry_root['sec'], hearts, p3)} {mmss(_cry_root['sec'])} 감시관 악의 못 끊음 [확정]"
+    elif _cry_root:
         first = (f"{stage_at(_cry_root['sec'], hearts, p3)} {mmss(_cry_root['sec'])} 고통스러운 절규 {_cry_root['n']}번 못 끊음"
                  + (" (" + "·".join(f"{x}짤" for x in _cry_root["nth"] if x) + ")" if any(_cry_root["nth"]) else "") + " [확정]")
         first_kind = "anguished_cry"
@@ -2353,6 +2445,25 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     failures = obs.get("verifiedFailures") or []
     if result == "kill":
         cause = {"group": "킬", "code": "KILL", "label": "킬", "confidence": "verified", "next": "-"}
+    elif _cry_root and _cry_root.get("kind") == "malice":
+        _mr = _cry_root["row"]
+        _all = malice_review(raw, deaths)
+        _kk = [r for r in _all if r["kicked"] and float(r["sec"]) < float(_mr["sec"])]
+        _miss = [r for r in _all if r["chan"] and 0.0 <= float(r["sec"]) - float(_mr["sec"]) <= 10.0]
+        if len(_miss) > 1:   # 감시관 둘 다 못 끊음 (3:04 · 3:07)
+            _dd = list(dict.fromkeys(n for r in _miss for n in r["dead"]))
+            _mr = dict(_mr, chan=(_miss[0]["chan"][0], max(r["chan"][1] for r in _miss)), dead=_dd,
+                       stopBy=next((r["stopBy"] for r in reversed(_miss) if r.get("stopBy")), None))
+        _top = max(spells.items(), key=lambda kv: kv[1]) if spells else None
+        cause = {"group": "감시관 악의 못 끊음", "code": "MALICE_MISS", "confidence": "verified",
+                 "label": ((f"감시관 악의 {len(_miss)}번 다 못 끊음 (" + " · ".join(mmss(r['sec']) for r in _miss) + ")"
+                            if len(_miss) > 1 else f"감시관 악의 {mmss(_mr['sec'])} 못 끊음")
+                           + (f" (앞 시전은 {', '.join(str(r['by']) for r in _kk[:2])} 차단)" if _kk else "")
+                           + f" → 채널 {mmss(_mr['chan'][0])}~{mmss(_mr['chan'][1])}"
+                           + (f" ({_mr['stopBy']} 끊음)" if _mr.get("stopBy") else "")
+                           + f" → 악의로 {len(_mr['dead'])}명 사망"
+                           + (f" → 붕괴 {_spell_txt(_top[0], deaths, col_start)} {_top[1]}명 ({mmss(col_start)})" if _top and col_start is not None else "")),
+                 "next": NEXT["malice"]}
     elif _cry_root:
         top, n = max(spells.items(), key=lambda kv: kv[1])
         _v = _cry_root["viper"]
@@ -2668,6 +2779,33 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             first = (f"{stage_at(D[0].get('sec'), hearts, p3)} {mmss(D[0].get('sec'))} {short(D[0].get('name'))} 사망 ({_sp(D[0])})"
                      f" · {_where} 사망 {len(D)}명 [추정]")
             first_kind = "pre_reset_deaths"
+    # 1.5.0 3페 뱀의 물어뜯기를 정원(3)보다 많이 흡수 → 리셋 · 붕괴 (6:42 13명 → 6:48 똥물 리셋)
+    #   흡수한 사람은 13초 뒤 불안정한 정화가 터져 옆 사람까지 맞힘 → 정원 넘게 먹으면 공대가 못 버팀
+    if result != "kill" and mythic and raw.get("available") and (str(cause.get("code") or "") in RESET_ROOT_CODES | {"LAKE_FALL_RESET", "PRE_RESET_DEATHS"}
+                                                                 or str(cause.get("code") or "").startswith("WINDOW_")):
+        _end = reset_at if reset_at is not None else (col_start if col_start is not None else duration)
+        _over = [b for b in bite_soak_review(raw) if len(b["names"]) > BITE_SOAK_PLAN
+                 and 0.0 <= float(_end) - float(b["sec"]) <= RESET_ROOT_SEC]
+        if _over:
+            b0 = _over[-1]
+            _pur = [d for d in deaths if float(d.get("sec") or 0) >= float(b0["sec"])
+                    and str((d.get("lastHit") or {}).get("spellName") or "") == "불안정한 정화"]
+            cause = {"group": "물어뜯기 흡수 인원 초과", "code": "BITE_OVERSOAK", "confidence": "likely",
+                     "label": (f"뱀의 물어뜯기 {mmss(b0['sec'])} {len(b0['names'])}명 흡수 (정원 탱 포함 {BITE_SOAK_PLAN}명)"
+                               + (f" → {mmss(reset_at)} 똥물 {reset_n}명 (리셋)" if reset_at is not None
+                                  else f" → 붕괴 ({mmss(col_start)})" if col_start is not None else "")
+                               + (f" → 불안정한 정화로 {len(_pur)}명 사망" if _pur else "")
+                               + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"),
+                     "next": NEXT["bite_oversoak"]}
+            first = f"{stage_at(b0['sec'], hearts, p3)} {mmss(b0['sec'])} 뱀의 물어뜯기 {len(b0['names'])}명 흡수 (정원 {BITE_SOAK_PLAN}) [확정]"
+            first_kind = "bite_oversoak"
+    # 1.5.0 붕괴가 역병의 핏줄인데 송곳니 줄 끊을 때 공대 피가 낮았으면 그걸 붙여 적음 (12/17 8트 36% · 킬 판 77~80%)
+    if result != "kill" and mythic and raw.get("available") and spells and max(spells.items(), key=lambda kv: kv[1])[0] == "역병의 핏줄" \
+            and str(cause.get("code") or "") != "FANG_LATE":
+        _low = [x for x in fang_review(raw) if x.get("hpMed") is not None and x["hpMed"] < FANG_LOW_HP]
+        if _low:
+            cause["label"] = str(cause.get("label") or "") + f" · 송곳니 줄 {mmss(_low[0]['sec'])} 첫 핏줄 틱 뒤 공대 피 중앙 {_low[0]['hpMed']:.0f}% (킬 판 77~80%)"
+            cause["next"] = (str(cause.get("next") or "") + " · 송곳니 줄은 공대 피를 채운 뒤 끊기 (공대 생존기를 끊는 콜에 맞추기)").lstrip(" ·")
     # 1.0.33 (공대 피드백) 사이페 똬리 조원 빠짐 → 똬리 사망 2명+ → 막페 인원 부족 · 리셋/리셋 전 사망보다 앞선 뿌리
     if result != "kill" and (str(cause.get("code") or "") in RESET_ROOT_CODES | {"LAKE_FALL_RESET", "PRE_RESET_DEATHS"}
                              or str(cause.get("code") or "").startswith("WINDOW_")):
@@ -2784,6 +2922,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                      + (" (파도: " + ", ".join(f"{n} {mmss(t)}" for n, t in dwin["wave"][:3]) + ")" if dwin["wave"] else ""))
     if acid_done:
         extra.append(f"유체   광폭 산성 배출 {len(acid_done)}회 (" + ", ".join(mmss(a["sec"]) for a in acid_done[:4]) + ") → 유체 딜·CC 확인")
+    _mal = malice_line(malice_review(raw, deaths)) if (raw.get("available") and mythic) else None
+    if _mal:
+        extra.append("악의   " + _mal.replace("감시관 악의 ", "감시관 ", 1))
     if cr.get("missNth"):
         extra.append("절규짤 놓친 순번 " + " · ".join(f"{k} {v}" for k, v in sorted(cr["missNth"].items())))
     wk = raw.get("weakness") or []

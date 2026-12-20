@@ -40,7 +40,7 @@ class SessionCoachTests(unittest.TestCase):
             txt = app.coach.get("1.0", "end")
             self.assertIn("똬리의 제단 · 3트", txt)
             self.assertIn("1. 통곡 차단 순번", txt)
-            self.assertIn("계산 중 1/1 · 100%", txt)   # 1.4.1: 「멈춘 거 아님」 대신 글자 막대 · 퍼센트
+            self.assertIn("계산 중 1/1 · 100%", txt)   # 1.5.0: 「멈춘 거 아님」 대신 글자 막대 · 퍼센트
             st["jobs"].pop(ku)
             st["results"][ku] = {"tries": 2, "todo": [], "summary": [], "rows": {}, "repeats": []}
             db._coach_redraw(app)

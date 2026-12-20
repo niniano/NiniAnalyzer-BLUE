@@ -165,7 +165,7 @@ class DayBoardPanelTests(unittest.TestCase):
             st["jobs"][key] = {"i": 2, "n": 18, "new": 16, "t0": 0, "done": False, "res": None}
             with mock.patch.object(app, "after"):
                 db._poll(app, key)
-            txt = st["panel"]["prog"]["label"].cget("text")   # 1.4.1: 설명 줄 대신 진행 막대 + 한 줄
+            txt = st["panel"]["prog"]["label"].cget("text")   # 1.5.0: 설명 줄 대신 진행 막대 + 한 줄
             self.assertIn("2/18", txt)
         finally:
             app.destroy()

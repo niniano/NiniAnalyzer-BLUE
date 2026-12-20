@@ -1,4 +1,4 @@
-"""BLUE 1.4.1 — 「최종 정리」 계산 중: 설명 줄 대신 진행 막대 + 「계산 중 i/n · 퍼센트 · 남은 시간」 한 줄."""
+"""BLUE 1.5.0 — 「최종 정리」 계산 중: 설명 줄 대신 진행 막대 + 「계산 중 i/n · 퍼센트 · 남은 시간」 한 줄."""
 import tkinter as tk
 import unittest
 from unittest import mock

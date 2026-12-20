@@ -255,7 +255,7 @@ PIPELINE = WORKDIR / "nini_wcl_pipeline.py"
 ENGINE = WORKDIR / "engine"
 CHARACTERS = ()  # PUBLIC: private character registry disabled
 DEFAULT_PLAYER = ""  # PUBLIC: no default personal identity
-PUBLIC_APP_VERSION = "1.4.1"
+PUBLIC_APP_VERSION = "1.5.0"
 WCL_DIFFICULTY_MAP = {15: 4, 16: 5, 233: 5}
 
 STATUS_RANK = {"경고": 4, "주의": 3, "표본부족": 2, "정상": 1, "비교전용": 0}
@@ -5232,7 +5232,7 @@ class App(tk.Tk):
         self.b3750_tooltip_hide_after_id = None
 
     def _b3750_new_tooltip_window(self):
-        """1.4.1 (「보스 스킬 툴팁이 안 없어짐」): 툴팁 창은 만들자마자 등록한다.
+        """1.5.0 (「보스 스킬 툴팁이 안 없어짐」): 툴팁 창은 만들자마자 등록한다.
 
         예전에는 창을 다 꾸민 뒤에야 b3641_timeline_tooltip 에 넣었다. 그 사이 다른 아이콘의
         <Enter>/<Leave> 가 끼어들거나 꾸미다 예외가 나면, 먼저 만든 창은 아무도 모르는 창이 되어
@@ -5303,7 +5303,7 @@ class App(tk.Tk):
         item = getattr(self, "b3750_tooltip_source_item", None)
         if canvas is None or item is None:
             return False
-        # 1.4.1: 그 화면 자리에 분석기가 아니라 다른 프로그램 창(WoW 등)이 덮여 있으면
+        # 1.5.0: 그 화면 자리에 분석기가 아니라 다른 프로그램 창(WoW 등)이 덮여 있으면
         # 좌표가 아이콘 위여도 '아이콘 위'가 아니다. Tk 는 그 자리 위젯을 못 찾으면 None.
         containing = getattr(self, "winfo_containing", None)
         if callable(containing):
@@ -5331,7 +5331,7 @@ class App(tk.Tk):
         아이콘을 두 번 연속 벗어나면 닫는다. 누락된 <Leave> 도 polling 으로 복구한다."""
         self.b3750_tooltip_hide_after_id = None
         if getattr(self, "b3641_timeline_tooltip", None) is None:
-            self._b3750_destroy_stray_tooltips()      # 1.4.1: 주인 없는 창도 정리
+            self._b3750_destroy_stray_tooltips()      # 1.5.0: 주인 없는 창도 정리
             return
         self._b3750_destroy_stray_tooltips(keep=self.b3641_timeline_tooltip)
         if self._b3750_pointer_still_owns_tooltip():
@@ -5527,7 +5527,7 @@ class App(tk.Tk):
         BG, MUTED, TEXT, LINE = "#090e13", "#aeb6bf", "#e3e8ed", "#35404a"
         win = self._b3750_new_tooltip_window()
         self._b3750_set_tooltip_source(source_canvas, source_item, key)
-        self._b3750_keep_tooltip()          # 1.4.1: 꾸미기 전에 등록 · 닫기 확인 시작
+        self._b3750_keep_tooltip()          # 1.5.0: 꾸미기 전에 등록 · 닫기 확인 시작
         win.configure(bg=BG)
         outer = tk.Frame(win, bg=BG, highlightbackground="#47515c", highlightthickness=1, bd=0)
         outer.pack(fill="both", expand=True)

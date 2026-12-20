@@ -2,7 +2,7 @@
 
 - 보드 아래에 칸 하나: 「최종 정리」(그날 수치)
 - 1.0.27: 보완사항(다음 주에 고칠 것)은 오른쪽 「보완사항」 칸(예전 「다음 풀 전에 말할 것」)에 전부 (3개 제한 없음)
-- 계산은 뒤에서 (원본 로그 좌표를 한 번 더 읽어서 트라이당 몇 초) · 도는 동안 진행 막대 + 「계산 중 i/n」 (1.4.1)
+- 계산은 뒤에서 (원본 로그 좌표를 한 번 더 읽어서 트라이당 몇 초) · 도는 동안 진행 막대 + 「계산 중 i/n」 (1.5.0)
 - 끝나면 보드를 다시 그림: 트라이 한눈에 = 결론 모듈 첫 실수 · 반복 실패 = 원인 묶음 · 보완사항 칸 = 보완사항 전부
 - 지원 보스(똬리 · 울라텍)가 아니면 칸을 숨긴다. 계산 결과는 트라이 폴더 day_summary_v1.json 에 저장 (기존 파일은 안 지움)
 """
@@ -67,7 +67,7 @@ def _fill(app, res) -> None:
                  wraplength=th.px(1000)).pack(fill="x", anchor="w", pady=(0, th.px(3)))
 
 
-PROG_W, PROG_H = 260, 8   # 1.4.1 진행 막대 (논리 px)
+PROG_W, PROG_H = 260, 8   # 1.5.0 진행 막대 (논리 px)
 
 
 def progress_parts(job) -> tuple[int, int, int, int]:
@@ -83,7 +83,7 @@ def _left_text(left: int) -> str:
 
 
 def _waiting(app, job) -> None:
-    """1.4.1: 설명 줄은 빼고 진행 막대 + 「계산 중 i/n · 퍼센트 · 남은 시간」 한 줄."""
+    """1.5.0: 설명 줄은 빼고 진행 막대 + 「계산 중 i/n · 퍼센트 · 남은 시간」 한 줄."""
     p = _st(app).get("panel")
     if not p:
         return
@@ -164,7 +164,7 @@ def _poll(app, key) -> None:
     if st.get("shown") == key:
         p = st.get("panel")
         if p:
-            p["sub"].set("")           # 1.4.1: 오른쪽 「계산 중 · 멈춘 거 아님」 대신 아래 진행 막대
+            p["sub"].set("")           # 1.5.0: 오른쪽 「계산 중 · 멈춘 거 아님」 대신 아래 진행 막대
         _waiting(app, job)
     try:
         app.after(POLL_MS, lambda: _poll(app, key))
@@ -231,7 +231,7 @@ _BOSS_NAME = {3429: "똬리의 제단", 3492: "울라텍"}
 
 
 def _progress_text(job) -> str:
-    """세션 화면 「오늘의 교정」(글자 칸)용 — 막대를 글자로 (1.4.1)."""
+    """세션 화면 「오늘의 교정」(글자 칸)용 — 막대를 글자로 (1.5.0)."""
     i, n, pct, left = progress_parts(job)
     filled = int(round(pct / 10))
     return f"{'▰' * filled}{'▱' * (10 - filled)} 계산 중 {i}/{n} · {pct}%" + _left_text(left)
