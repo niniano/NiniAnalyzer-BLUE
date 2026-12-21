@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.5.0"' in gui
+assert 'PUBLIC_APP_VERSION = "1.5.1"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.5.0"' in iss
+assert '#define AppVersion "1.5.1"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -541,3 +541,7 @@ _u150 = (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8')
 assert 'def malice_review(' in _u150 and '"code": "MALICE_MISS"' in _u150 and '"code": "BITE_OVERSOAK"' in _u150 and 'FANG_LOW_HP' in _u150 and '"veinHp"' in _u150, '1.5.0: ulatek malice · bite oversoak · fang raid hp'
 assert (ROOT/'qa/test_public_1_5_0_ulatek_malice_bite_fang.py').is_file()
 print('1.5.0 GATE PASS — day summary progress bar · timeline tooltip · orphan tooltips · ulatek malice · bite oversoak · fang raid hp')
+assert '_cand = [d for d in _pre if _tank_doom(d)' in _u150 and 'cause["next"] = NEXT["doomscale_alive"] + " / "' in _u150, '1.5.1: doomscale alive after heart 2 → tank chain'
+assert '_fall_at0 = _fall_at if _code0 == "LAKE_FALL_RESET" else None' in _u150, '1.5.1: egg before lake fall'
+assert (ROOT/'qa/test_public_1_5_1_ulatek_doom_egg.py').is_file() and (ROOT/'README_1_5_1.md').is_file()
+print('1.5.1 GATE PASS — doomscale tank chain after heart 2 · egg before lake fall')

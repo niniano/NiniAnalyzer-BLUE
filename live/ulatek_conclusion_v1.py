@@ -2021,6 +2021,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     h1_cut = bool(h1 and not _heart_done(h1))
     h1_short = bool(mythic and h1_hp is not None and h1_hp > HEART1_HP_LINE)
     doom_alive = None
+    _fall_at = None   # 1.5.1 리셋 전 따로 똥물에 빠진 첫 시각
     if raw.get("available") and h2 and h2.get("endSec") is not None and raw.get("doomSeen"):
         cut = float(h2["endSec"]) + 2.0
         seen = [g for g, t in raw["doomSeen"].items() if t <= cut]
@@ -2276,13 +2277,18 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         def _by_doom(d):
             hs = list(d.get("recentDamage") or []) + [d.get("lastHit") or {}]
             return any(DOOMSCALE_NAME in str(h.get("sourceName") or "") for h in hs)
-        if _pre:
-            d0 = _pre[0]
+        # 1.5.1: 47초 전에 딜러 1명이 따로 죽은 판도 잡도록 — 첫 사망이 아니어도
+        #   파멸비늘에 죽은 탱이 붕괴 시작(±) 이면 그 탱을 출발점으로 본다
+        def _tank_doom(d):
             try:
-                _sp0 = int(_spec.get(short(d0.get("name"))) or 0)
+                return int(_spec.get(short(d.get("name"))) or 0) in TANK_SPECS and _by_doom(d)
             except (TypeError, ValueError):
-                _sp0 = 0
-            if _sp0 in TANK_SPECS and _by_doom(d0):
+                return False
+        _cand = [d for d in _pre if _tank_doom(d)
+                 and (d is _pre[0] or (_col0 is not None and float(d.get("sec") or 0) - 3.0 <= float(_col0) <= float(d.get("sec") or 0) + 10.0))]
+        if _cand:
+            d0 = _cand[0]
+            if True:
                 t0 = float(d0.get("sec") or 0)
                 foll = [d for d in deaths[deaths.index(d0) + 1:]
                         if t0 < float(d.get("sec") or 0) <= t0 + DOOM_FOLLOW_SEC
@@ -2494,12 +2500,17 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                               f" → {mmss(tank_chain['rageAt'])} 막을 수 없는 분노"
                               f" → 공대 붕괴 {mmss(col_start)} [선후 관계 관측 · 탱킹 공백 인과 추정]")
         if tank_chain.get("doomFollow"):   # 1.0.34 탱이 붕괴 첫 사망 · 그 뒤 파멸비늘이 줄줄이
-            cause["label"] = (f"탱 {tank_chain['name']} 약화된 파멸비늘에 사망 {mmss(tank_chain['sec'])}"
+            cause["label"] = ((f"약화된 파멸비늘 {doom_alive['alive']}/{doom_alive['total']}마리 2심장 끝까지 생존 → "
+                               if doom_alive and doom_alive["alive"] and h2 and h2.get("endSec") is not None
+                               and float(tank_chain["sec"]) > float(h2["endSec"]) else "")
+                              + f"탱 {tank_chain['name']} 약화된 파멸비늘에 사망 {mmss(tank_chain['sec'])}"
                               + (f" (8초 {tank_chain['dmg8'] / 10000:.0f}만)" if tank_chain["dmg8"] else "")
                               + f" → 파멸비늘에 {tank_chain['doomFollow']}명 더 사망 ({mmss(tank_chain['sec'])}~{mmss(tank_chain['doomLast'])})"
                               + (f" → {mmss(reset_at)} 똥물 리셋" if reset_at is not None else "")
                               + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸")
             cause["chainDone"] = True
+            if doom_alive and doom_alive["alive"] and h2 and h2.get("endSec") is not None and float(tank_chain["sec"]) > float(h2["endSec"]):
+                cause["next"] = NEXT["doomscale_alive"] + " / " + str(cause.get("next") or "")   # 1.5.1
     elif fang_chain:
         top_txt = ""
         if spells:
@@ -2687,6 +2698,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                  and reset_at - float(r["sec"]) <= RESET_ROOT_SEC]
         _fall_dead = [r for r in _fall if r.get("died") is not None and float(r["died"]) < reset_at]
         _fall_txt = ""
+        _fall_at = float(_fall[0]["sec"]) if _fall_dead else None
         if _fall_dead:
             _fn = list(dict.fromkeys(r["name"] for r in _fall))
             _fall_txt = (f"{mmss(_fall[0]['sec'])} 똥물에 빠짐 " + "·".join(_fn[:3])
@@ -2718,8 +2730,11 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     #    알방 송곳니 끊기 타이밍 · 광폭 · 차단 실패 · 힐 부족 · 바닥
     _RR = _R_reset if (_R_reset and _R_reset.get("reset") and result != "kill") else None
     _code0 = str(cause.get("code") or "")
+    # 1.5.1: 똥물에 빠진 사람보다 먼저 알 든 사람이 죽어 살무사가 나오고 그 살무사에게 사람이 죽었으면
+    #   똥물 빠짐보다 그 알이 뿌리 (4:19 알 든 채 사망 → 4:22 살무사에게 사망 → 4:33 똥물 → 4:49 리셋)
+    _fall_at0 = _fall_at if _code0 == "LAKE_FALL_RESET" else None
     _vct = (float(vchain["triggerSec"] if vchain.get("triggerSec") is not None else vchain["sec"]) if vchain else None)
-    if (_RR and (_code0 in RESET_ROOT_CODES or _code0.startswith("WINDOW_"))
+    if (_RR and (_code0 in RESET_ROOT_CODES or _code0.startswith("WINDOW_") or _fall_at0 is not None)
             and not (_vct is not None and _vct >= float(_RR["sec"]) - 0.5)):   # 리셋 뒤 살무사로 이미 잡은 판정은 그대로
         R = float(_RR["sec"])
         # 리셋에 가장 가까운 살무사 줄 (25초 간격으로 이어진 무리)
@@ -2742,7 +2757,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                   and "살무사" in str((d.get("lastHit") or {}).get("sourceName") or "")]   # 살무사에게 죽음 = 못 잡음
         if _chain and _v_col is not None and _ct(_chain[0]) > float(_v_col) + 1.0:
             _chain, nV, _vkill = [], 0, []   # 몰살이 먼저 시작됐으면 그 뒤 살무사는 결과
-        if _chain and (nV >= RESET_VIPER_MIN or R - _ct(_chain[-1]) <= RESET_VIPER_QUICK_SEC or _vkill):
+        if _fall_at0 is not None and not (_chain and _ct(_chain[0]) < _fall_at0 and (_vkill or _chain[0].get("diedHolding"))):
+            pass   # 똥물 빠짐이 먼저 (또는 살무사가 사람을 안 죽임) → 똥물 빠짐 판정 그대로
+        elif _chain and (nV >= RESET_VIPER_MIN or R - _ct(_chain[-1]) <= RESET_VIPER_QUICK_SEC or _vkill):
             c0 = _chain[0]
             if True:
                 cause = {"group": EGG_VIPER_KIND, "code": "EGG_VIPER",
@@ -2755,7 +2772,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                                   else NEXT["egg_died"] if c0.get("diedHolding") else NEXT["egg_viper"])}
                 first = f"{stage_at(_ct(c0), hearts, p3)} {mmss(_ct(c0))} {_trigger_txt(c0)} → 살무사 {nV}마리 [{CONF[cause['confidence']]}]"
                 first_kind = "egg_viper"
-        elif len(D) >= RESET_PRE_DEATHS:
+        elif len(D) >= RESET_PRE_DEATHS and _fall_at0 is None:
             from collections import Counter as _C
             def _sp(d):
                 lh = d.get("lastHit") or {}
