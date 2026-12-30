@@ -239,6 +239,14 @@ RESET_VIPER_MIN = 2
 RESET_VIPER_QUICK_SEC = 15.0     # 살무사 나오고 15초 안에 리셋했으면 1마리라도 그게 이유
 RESET_VIPER_STALE_SEC = 60.0
 RESET_PRE_DEATHS = 2
+# 1.6.0 (사용자 12/31) 리셋은 그 전에 원인이 있어서 함 — 초반 리셋 이유는 대부분
+#   살무사 2마리+ · 탱이 유체/꼬리에 안 붙어 파도 · 평타가 공대로 · 피해가 세게 들어옴 (+ 누가 먼저 죽음)
+#   12/28 6트: 한 사람이 풀 시작부터 최대 생명력 35%(35만 · 평소 99만) → 0:49 유해한 난타 한 방 → 전투부활 → 1:02 파도 → 1:15 리셋
+PULL_LOW_HP_SHARE = 0.5          # 풀 시작 20초 안 최대 생명력이 공대 중앙값의 50% 아래
+PULL_HP_WINDOW = 20.0
+TANKLESS_NONTANK_MIN = 2         # 유체 · 꼬리 평타를 탱(가장 많이 맞은 2명) 말고 10초 안에 2명 넘게 → 탱이 안 붙음
+RESET_WAVE_MIN = 4               # 부식의 파도 한 번에 4명 넘게
+RESET_RAID_HP_LOW = 40.0         # 공대 피 중앙값이 40% 아래로
 RESET_ROOT_CODES = {"EGG_VIPER", "VIPER_HEART1_LAKE", "HEART1_LAKE", "LAKE_RESET", "UNCHECKED_RAGE", "COLLAPSE", "UNKNOWN"}
 TANK_DEATH_BEFORE = (3.0, 20.0)
 TANK_NEXT_BY_SOURCE = (   # 탱이 맞은 것 중 앞에 있는 것으로 조언 (보스 근접은 탱이 원래 맞는 것이라 맨 뒤)
@@ -262,6 +270,8 @@ NEXT = {
     "heart1_dps": "1심장 66% 미달: 작쫄은 기력 보충용이라 광딸 금지, 심장 구간엔 심장 타겟 딜 집중.",
     "doomscale_alive": "약화된 파멸비늘을 심장에 최대한 붙여 파킹(웅덩이 감수)하고 2심장 동안 심장 타겟 광.",
     "calcified_corpse": "뱀의 물어뜯기 만료 전에 흡수 담당이 받으세요 (석회화한 시체 0명).",
+    "pull_low_hp": "풀 걸기 전에 전원 최대 생명력 확인 (부활 덜 됨 · 장비 · 버프) · 낮은 사람 있으면 풀 미루기 — 1페 0:49 유해한 난타(꼬리)는 공대 전체를 2초마다 침.",
+    "tankless_adds": "꼬리(선혈 방울꼬리) · 유체는 탱이 바로 붙기 · 평타와 유체 파도가 공대로 가면 리셋 콜이 나옴.",
     "pus_bite": "물어뜯기 빨간원 대상이 흉물 곪은 폭발 때 돔 밖이면 폭발 + 물어뜯기를 같이 맞아 죽고 석회화한 시체가 터짐 · 곪은 폭발(7:45 무렵)엔 반드시 돔 안 · 대상은 생존기.",
     "egg_ground": "바닥에 알 남기지 않기: 아무도 안 든 알이 깨지면 공대 전체 「부패한 막」 + 살무사 · 알 담당 인원과 순서 확인 · 비는 알은 가까운 사람이 바로 줍기.",
     "big_egg_unpicked": "큰 알 4개 다 집기: 담당 4명이 정한 시각에 집기 · 4:19 마지막 알림 때 남은 알은 가까운 사람이 집기 (안 집은 알은 4:24 게걸스러운 파멸비늘 → 공포의 포효) · 들고 20초 안에 가마솥.",
@@ -599,6 +609,68 @@ def scan_raw(raw_path, start_ts: str) -> dict:
                     if mx > 0:
                         out["hp"].append((round(s, 3), round(cur * 100.0 / mx, 2)))
                         last_hp = s
+    out["available"] = True
+    out["path"], out["startTs"] = str(p), start_ts   # 1.6.0 리셋 전 신호를 다시 읽을 때 씀
+    return out
+
+
+def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
+    """1.6.0 리셋 전 신호 — 풀 시작 최대 생명력 · 사망(같은 사람 반복 포함) · 유체/꼬리 평타 대상 · 파도 인원 · 공대 피."""
+    out = {"pullMaxHp": {}, "deaths": [], "melee": {}, "meleeCount": {}, "waves": {}, "raidHp": {}, "available": False}
+    p = Path(raw_path) if raw_path else None
+    if p is None or not p.is_file():
+        return out
+    from datetime import datetime
+    try:
+        d, t = start_ts.split()[:2]
+        mo, dd, yy = d.split("/")
+        hh, mi, ss = t.split(":")
+        sec, frac = (ss.split(".") + ["0"])[:2]
+        start = datetime(int(yy), int(mo), int(dd), int(hh), int(mi), int(sec), int(frac.ljust(6, "0")[:6]))
+    except Exception:
+        return out
+    opener = gzip.open if str(p).endswith(".gz") else open
+    hp, last = {}, {}
+    with opener(p, "rb") as fh:
+        for raw in fh:
+            head = raw[:110]
+            dmg = b"_DAMAGE," in head and b",Player-" in raw[:200]
+            died = b"UNIT_DIED," in head
+            if not (dmg or died):
+                continue
+            line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
+            ts, _, payload = line.partition("  ")
+            s = _ts_sec(ts, start)
+            if s is None:
+                continue
+            if s > until_sec:
+                break
+            f = payload.split(",")
+            if len(f) < 7 or not f[5].startswith("Player-"):
+                continue
+            who = short(f[6].strip('"'))
+            if died:
+                out["deaths"].append((round(s, 2), who, last.get(who, "")))
+                continue
+            if not f[1].startswith(("Player-", "Pet-")):
+                last[who] = "근접" if f[0] == "SWING_DAMAGE" else (f[10].strip('"') if len(f) > 10 else "")
+            if f[0] == "SWING_DAMAGE" and (RAWLING_NPC in f[1] or TAIL_NPC in f[1]):
+                out["melee"].setdefault(int(s // 10) * 10, set()).add(who)
+                out["meleeCount"][who] = out["meleeCount"].get(who, 0) + 1
+            if f[0] == "SPELL_DAMAGE" and len(f) > 10 and f[10].strip('"') == "부식의 파도":
+                out["waves"].setdefault(int(round(s)), set()).add(who)
+            if len(f) > 16 and f[12] == f[5]:
+                try:
+                    cur, mx = int(f[14]), int(f[15])
+                except ValueError:
+                    continue
+                if mx <= 0:
+                    continue
+                if s <= PULL_HP_WINDOW:
+                    out["pullMaxHp"].setdefault(who, mx)
+                hp.setdefault(int(s), {})[who] = 100.0 * cur / mx
+    import statistics as _st
+    out["raidHp"] = {k: _st.median(v.values()) for k, v in hp.items() if len(v) >= 8}
     out["available"] = True
     return out
 
@@ -2804,6 +2876,76 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             first = (f"{stage_at(D[0].get('sec'), hearts, p3)} {mmss(D[0].get('sec'))} {short(D[0].get('name'))} 사망 ({_sp(D[0])})"
                      f" · {_where} 사망 {len(D)}명 [추정]")
             first_kind = "pre_reset_deaths"
+    # 1.6.0 (사용자 12/31) 리셋은 그 전에 원인이 있어서 하는 것 → 리셋 전 신호를 다시 읽어 뿌리를 찾음
+    #   ① 풀 시작부터 최대 생명력이 공대 중앙값의 절반 아래인 사람이 리셋 전에 죽음 (12/28 6트 35%)
+    #   ② 리셋 전 사망 2번+ (같은 사람이 전투부활 뒤 또 죽은 것도 셈)
+    #   ③ 유체 · 꼬리 평타가 10초 안에 3명 넘게 → 탱이 안 붙음 ④ 부식의 파도 한 번에 4명 넘게 ⑤ 공대 피 중앙값 40% 아래
+    _probe = None
+    if _RR and result != "kill" and raw.get("path"):
+        try:
+            _probe = reset_probe(raw["path"], str(raw.get("startTs") or ""), float(_RR["sec"]))
+        except Exception:
+            _probe = None
+    reset_signals = []
+    if _probe and _probe.get("available"):
+        R = float(_RR["sec"])
+        _rs_txt = f"{mmss(R)} 똥물 {_RR['n']}명 (리셋) → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"
+        _mx = _probe["pullMaxHp"]
+        _med = sorted(_mx.values())[len(_mx) // 2] if len(_mx) >= 8 else None
+        _low = sorted(((n, m) for n, m in _mx.items() if _med and m < PULL_LOW_HP_SHARE * _med), key=lambda x: x[1])
+        _pd = [(t, n) for t, n, _sp0 in _probe["deaths"] if t < R - 0.5]
+        _dsp = {(t, n): sp for t, n, sp in _probe["deaths"]}
+        _dn = {}
+        for t, n in _pd:
+            _dn.setdefault(n, []).append(t)
+        def _last_spell(n, t):
+            return str(_dsp.get((t, n)) or "")
+        # 평타를 가장 많이 맞은 2명 = 탱 · 그 밖의 사람이 10초 안에 2명 넘게 맞으면 탱이 안 붙은 것
+        _tanks = {n for n, _c in sorted((_probe.get("meleeCount") or {}).items(), key=lambda kv: -kv[1])[:2]}
+        _tl = [(k, v - _tanks) for k, v in sorted(_probe["melee"].items()) if len(v - _tanks) >= TANKLESS_NONTANK_MIN]
+        _wv = [(k, v) for k, v in sorted(_probe["waves"].items()) if len(v) >= RESET_WAVE_MIN]
+        _hpk = min(_probe["raidHp"].items(), key=lambda kv: kv[1]) if _probe["raidHp"] else None
+        if _low:
+            reset_signals.append("풀 시작 최대 생명력 낮음 " + " · ".join(f"{n} {m / 10000:.0f}만 ({100 * m / _med:.0f}%)" for n, m in _low[:3]))
+        if _pd:
+            _dl = list(_dn.items())
+            reset_signals.append(f"리셋 전 사망 {len(_pd)}번 " + " · ".join(
+                f"{n}" + (f" {len(ts)}번" if len(ts) > 1 else "") + " (" + ", ".join(mmss(t) for t in ts) + ")" for n, ts in _dl[:4])
+                + (" …" if len(_dl) > 4 else ""))
+        if _tl:
+            reset_signals.append("유체·꼬리 평타가 탱 말고 " + " · ".join(f"{mmss(k)}~ {len(v)}명" for k, v in _tl[:3]) + " (탱이 안 붙음?)")
+        if _wv:
+            reset_signals.append("부식의 파도 " + " · ".join(f"{mmss(k)} {len(v)}명" for k, v in _wv[:3]))
+        if _hpk:
+            reset_signals.append(f"공대 피 최저 {_hpk[1]:.0f}% ({mmss(_hpk[0])})" + (" ⚠" if _hpk[1] < RESET_RAID_HP_LOW else ""))
+        _code1 = str(cause.get("code") or "")
+        if _code1 in ("LAKE_RESET", "PRE_RESET_DEATHS", "UNKNOWN"):
+            _lowdead = [(n, m) for n, m in _low if n in _dn]
+            if _lowdead:
+                n, m = _lowdead[0]
+                ts = _dn[n]
+                _how = " → ".join(f"{mmss(t)} 사망" + (f" ({_last_spell(n, t)})" if _last_spell(n, t) else "") for t in ts)
+                cause = {"group": "풀 시작 생명력 낮음 → 사망 → 리셋", "code": "PULL_LOW_HP", "confidence": "verified",
+                         "label": (f"{n} 풀 시작 최대 생명력 {m / 10000:.0f}만 (공대 중앙값 {_med / 10000:.0f}만의 {100 * m / _med:.0f}%) → "
+                                   + _how + (" (전투부활 뒤 또)" if len(ts) > 1 else "") + " → " + _rs_txt),
+                         "next": NEXT["pull_low_hp"]}
+                first = f"풀 시작 {n} 최대 생명력 {100 * m / _med:.0f}% → {stage_at(ts[0], hearts, p3)} {mmss(ts[0])} 사망 [확정]"
+                first_kind = "pull_low_hp"
+            elif len(_pd) >= RESET_PRE_DEATHS and _code1 != "PRE_RESET_DEATHS":
+                cause = {"group": "리셋 전 사망 2명+", "code": "PRE_RESET_DEATHS", "confidence": "likely",
+                         "label": (f"리셋 전 사망 {len(_pd)}번 (" + " · ".join(
+                             f"{n} {mmss(t)}" + (f" {_last_spell(n, t)}" if _last_spell(n, t) else "") for t, n in _pd[:4]) + ") → " + _rs_txt),
+                         "next": "리셋 전에 죽은 기술부터 막기 · 전투부활 뒤 바로 또 죽으면 리셋 콜이 나옴"}
+                t0, n0 = _pd[0]
+                first = f"{stage_at(t0, hearts, p3)} {mmss(t0)} {n0} 사망" + (f" ({_last_spell(n0, t0)})" if _last_spell(n0, t0) else "") + f" · 리셋 전 사망 {len(_pd)}번 [추정]"
+                first_kind = "pre_reset_deaths"
+            elif _tl and _code1 != "PRE_RESET_DEATHS":
+                k, v = _tl[0]
+                cause = {"group": "유체·꼬리에 탱 없음 → 리셋", "code": "TANKLESS_ADDS", "confidence": "likely",
+                         "label": f"{mmss(k)}~ 유체·꼬리 평타 {len(v)}명 (탱이 안 붙음) → " + _rs_txt,
+                         "next": NEXT["tankless_adds"]}
+                first = f"{stage_at(k, hearts, p3)} {mmss(k)}~ 유체·꼬리 평타 {len(v)}명 [추정]"
+                first_kind = "tankless_adds"
     # 1.5.0 3페 뱀의 물어뜯기를 정원(3)보다 많이 흡수 → 리셋 · 붕괴 (6:42 13명 → 6:48 똥물 리셋)
     #   흡수한 사람은 13초 뒤 불안정한 정화가 터져 옆 사람까지 맞힘 → 정원 넘게 먹으면 공대가 못 버팀
     if result != "kill" and mythic and raw.get("available") and (str(cause.get("code") or "") in RESET_ROOT_CODES | {"LAKE_FALL_RESET", "PRE_RESET_DEATHS"}
@@ -2958,6 +3100,8 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                   if h.get("startBossHpPct") is not None and h.get("endBossHpPct") is not None else "")
         dps_txt = f" · 심장 딜 {float(h['heartDps']) / 1e6:.1f}M/s" if h.get("heartDps") else ""
         extra.append(f"심장   {h.get('index')}심장 {mmss(h.get('startSec'))}~{mmss(h.get('endSec'))}{hp_txt}{dps_txt}")
+    if reset_signals:   # 1.6.0 리셋 전 신호
+        extra.append("리셋전 " + " · ".join(reset_signals))
     cr = cry_review(raw, {r.get("guid"): short(r.get("name")) for r in ((facts or {}).get("roster") or [])})
     if raw.get("available") and (cr["kicks"] or cr["misses"]):
         extra.append("절규   " + cr["line"])

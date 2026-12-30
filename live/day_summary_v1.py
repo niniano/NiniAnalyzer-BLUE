@@ -556,6 +556,15 @@ def _ulatek(fs, wipes, summary, todo):
     if pre:
         summary.append(f"리셋 전(알방 전) 2명 넘게 사망 → 리셋 {len(pre)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in pre) + ")")
         todo.append("알방 가기 전에 죽지 않기 (2명 넘게 죽으면 알방 딜이 모자람) · 1페 똬리 들어가기 · 심장 바닥 · 흉물 돔")
+    # 1.6.0 (사용자 12/31) 리셋 앞 원인: 풀 시작 생명력 낮음 · 유체/꼬리에 탱 없음
+    low = [f for f in wipes if (f.get("cause") or {}).get("code") == "PULL_LOW_HP"]
+    if low:
+        summary.append(f"풀 시작 최대 생명력 낮은 사람 사망 → 리셋 {len(low)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in low) + ")")
+        todo.append("풀 걸기 전에 전원 최대 생명력 확인 (부활 덜 됨 · 장비 · 버프)")
+    tl = [f for f in wipes if (f.get("cause") or {}).get("code") == "TANKLESS_ADDS"]
+    if tl:
+        summary.append(f"유체·꼬리에 탱 없음 → 리셋 {len(tl)}트 (" + ", ".join(f"#{f.get('tryNo')}" for f in tl) + ")")
+        todo.append("꼬리 · 유체는 탱이 바로 붙기 (평타 · 유체 파도가 공대로 가면 리셋)")
     lake_root = sum(1 for f in wipes if "똥물" in str((f.get("cause") or {}).get("group") or ""))
     # 1.0.29: 똥물 틱은 생명력 약 11% · 잠깐(2틱)은 안 죽음 → 「똥물로 사망」 = 마지막 피해가 죽음의 맹독
     n_in = sum((f.get("lake") or {}).get("n", 0) for f in fs)

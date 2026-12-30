@@ -39,7 +39,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.5.2"' in gui
+assert 'PUBLIC_APP_VERSION = "1.6.0"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +57,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.5.2"' in iss
+assert '#define AppVersion "1.6.0"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -549,3 +549,7 @@ assert '_c["resetFall"] = _rsf' in _u150 and 'inwin = [c for c in _cl if not c.g
 assert 'PUS_BITE_SEC = 10.0' in _u150 and 'first_kind = "pus_bite"' in _u150 and '"pus_bite":' in _u150, '1.5.2: pus dome on bite target → calcified corpse'
 assert (ROOT/'qa/test_public_1_5_2_ulatek_reset_egg_pus_bite.py').is_file() and (ROOT/'README_1_5_2.md').is_file()
 print('1.5.2 GATE PASS — egg broken during lake reset · pus dome bite target → calcified corpse')
+assert 'def reset_probe(' in _u150 and '"code": "PULL_LOW_HP"' in _u150 and '"code": "TANKLESS_ADDS"' in _u150 and 'extra.append("리셋전 "' in _u150, '1.6.0: reset signals'
+assert '"PULL_LOW_HP"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.6.0: day summary reset causes'
+assert (ROOT/'qa/test_public_1_6_0_ulatek_reset_signals.py').is_file() and (ROOT/'README_1_6_0.md').is_file()
+print('1.6.0 GATE PASS — ulatek reset signals (pull low hp · repeat deaths · tankless adds · waves · raid hp)')
