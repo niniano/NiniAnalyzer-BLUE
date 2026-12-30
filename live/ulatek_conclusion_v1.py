@@ -225,6 +225,7 @@ PUS_FAIL_HITS = 5                # 탱 빼고 5명 넘게 맞으면 돔 실패
 PUS_FAIL_DEAD = 2                # 또는 폭발로 2명 넘게 사망
 PUS_TO_COLLAPSE_SEC = 25.0       # 폭발 25초 안에 붕괴 · 전멸이면 뿌리
 PUS_TO_LAKE_SEC = 40.0           # 폭발 40초 안에 똥물 몰살이면 그 똥물은 결과(리셋)
+PUS_BITE_SEC = 10.0              # 1.5.2 곪은 폭발을 맞고 10초 안에 그 사람이 석회화한 시체가 되면 폭발이 뿌리
 LAKE_RESET_MIN = 3               # 폭발 뒤 10초 안에 3명 넘게 빠지면 「리셋」
 LAKE_RESET_SPAN = 10.0
 # 1.0.23 탱 사망 → 붕괴
@@ -261,6 +262,7 @@ NEXT = {
     "heart1_dps": "1심장 66% 미달: 작쫄은 기력 보충용이라 광딸 금지, 심장 구간엔 심장 타겟 딜 집중.",
     "doomscale_alive": "약화된 파멸비늘을 심장에 최대한 붙여 파킹(웅덩이 감수)하고 2심장 동안 심장 타겟 광.",
     "calcified_corpse": "뱀의 물어뜯기 만료 전에 흡수 담당이 받으세요 (석회화한 시체 0명).",
+    "pus_bite": "물어뜯기 빨간원 대상이 흉물 곪은 폭발 때 돔 밖이면 폭발 + 물어뜯기를 같이 맞아 죽고 석회화한 시체가 터짐 · 곪은 폭발(7:45 무렵)엔 반드시 돔 안 · 대상은 생존기.",
     "egg_ground": "바닥에 알 남기지 않기: 아무도 안 든 알이 깨지면 공대 전체 「부패한 막」 + 살무사 · 알 담당 인원과 순서 확인 · 비는 알은 가까운 사람이 바로 줍기.",
     "big_egg_unpicked": "큰 알 4개 다 집기: 담당 4명이 정한 시각에 집기 · 4:19 마지막 알림 때 남은 알은 가까운 사람이 집기 (안 집은 알은 4:24 게걸스러운 파멸비늘 → 공포의 포효) · 들고 20초 안에 가마솥.",
     "south_shield": "남쪽 구역: 보호막 알 2개를 먼저 깨고 → 큰 알 집기 → 보호막 알과 같이 가마솥에 (보호막 알이 남은 채 큰 알을 집으면 산란무리 → 유체).",
@@ -2068,6 +2070,12 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
             _lf = [r["name"] for r in _lake_pre if r["name"] in _c["names"] and abs(float(r["sec"]) - float(_c["triggerSec"])) <= 1.0]
             if _lf and not _dh:
                 _c["lakeFall"] = list(dict.fromkeys(_lf))   # 1.0.30 알 든 채 똥물에 빠져 알이 깨짐
+                # 1.5.2 (12/28 6트): 공대가 한꺼번에 똥물로 들어가는(리셋) 중에 알 든 사람도 빠졌으면 알은 리셋의 결과
+                #   1:15 첫 사람 · 1:20 5명 · 1:22 알 든 사람 → 1:24 알 깨짐 · 살무사 → 뿌리는 리셋 앞에서 찾음
+                _tt = float(_c["triggerSec"])
+                _rsf = lake_reset([r for r in _lake_pre if _tt - LAKE_RESET_SPAN <= float(r["sec"]) <= _tt + 1.0], 0.0)
+                if _rsf and _rsf.get("reset") and float(_rsf["sec"]) <= _tt and any(n in _rsf["names"] for n in _c["lakeFall"]):
+                    _c["resetFall"] = _rsf
     vchain = None
     # 1.0.30 붕괴 기록이 없으면 몰살 시작(없으면 전멸 시각) · 리셋(한꺼번에 똥물)이 먼저면 리셋 시작이 기준
     _v_at = float(_col0) if _col0 is not None else None
@@ -2087,7 +2095,7 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
     if vr and result != "kill" and _v_at is not None:
         _cl = list(vr["clusters"])
         _vu = max(_v_at, _v_col) + 1.0   # 위쪽은 붕괴(또는 리셋 중 늦은 쪽) · 아래쪽은 이른 쪽 25초 전
-        inwin = [c for c in _cl if _v_at - VIPER_BEFORE_COLLAPSE_SEC <= c["sec"] <= _vu
+        inwin = [c for c in _cl if not c.get("resetFall") and _v_at - VIPER_BEFORE_COLLAPSE_SEC <= c["sec"] <= _vu
                  and float(c["triggerSec"] if c.get("triggerSec") is not None else c["sec"]) <= _v_col + 1.0]
         if inwin:
             # 살무사가 25초 안쪽 간격으로 이어 나왔으면 그 줄의 맨 앞이 뿌리
@@ -2816,6 +2824,39 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
                      "next": NEXT["bite_oversoak"]}
             first = f"{stage_at(b0['sec'], hearts, p3)} {mmss(b0['sec'])} 뱀의 물어뜯기 {len(b0['names'])}명 흡수 (정원 {BITE_SOAK_PLAN}) [확정]"
             first_kind = "bite_oversoak"
+    # 1.5.2 (12/28 1트 7:45~7:50): 석회화한 시체의 뿌리가 흉물 곪은 폭발 돔 밖인 판
+    #   7:45 곪은 폭발 돔 밖 2명(그중 물어뜯기 대상) → 7:46 물어뜯기 대상 → 7:47 대상 사망 → 석회화한 시체 → 7:48~7:49 14명
+    #   폭발을 맞은 사람이 2명이라 폭발 자체는 실패 기준(3명)에 못 미치지만, 대상이 폭발 + 물어뜯기를 같이 맞아 죽은 것
+    if result != "kill" and mythic and raw.get("available") and str(cause.get("code") or "") == "CALCIFIED_CORPSE":
+        _cf = [f for f in failures if f.get("kind") == "calcified_corpse" and f.get("sec") is not None
+               and not f.get("targetDeadBeforeApply")]
+        _hit = None
+        for f in _cf:
+            _tg = short(f.get("target"))
+            for c in pus_rows:
+                if _tg and _tg in (c.get("hits") or []) and 0.0 <= float(f["sec"]) - float(c["sec"]) <= PUS_BITE_SEC:
+                    _hit = (c, f)
+                    break
+            if _hit:
+                break
+        if _hit:
+            c, f = _hit
+            _tg = short(f.get("target"))
+            _others = [n for n in c["hits"] if n != _tg]
+            _cd = [d for d in deaths if float(d.get("sec") or 0) >= float(f["sec"])
+                   and str((d.get("lastHit") or {}).get("spellName") or "") == "석회화한 시체"]
+            _span = ""
+            if _cd:
+                _a, _b = mmss(_cd[0].get("sec")), mmss(_cd[-1].get("sec"))
+                _span = f" ({_a}~{_b})" if _a != _b else f" ({_a})"
+            cause = {"group": "흉물 곪은 폭발 (돔 밖)", "code": "PUS_DOME", "confidence": "verified",
+                     "label": (f"{mmss(c['sec'])} 흉물 곪은 폭발 돔 밖 {_tg}" + (f"·{'·'.join(_others[:2])}" if _others else "")
+                               + f" → 물어뜯기 대상 {_tg} 사망 → 석회화한 시체 {mmss(f['sec'])}"
+                               + (f" → {len(_cd)}명 사망{_span}" if _cd else "")
+                               + f" → {stage_at(duration - 0.5, hearts, p3)} {mmss(duration)} 전멸"),
+                     "next": NEXT["pus_bite"]}
+            first = f"{stage_at(c['sec'], hearts, p3)} {mmss(c['sec'])} 흉물 곪은 폭발 돔 밖 {_tg} (물어뜯기 대상) [확정]"
+            first_kind = "pus_bite"
     # 1.5.0 붕괴가 역병의 핏줄인데 송곳니 줄 끊을 때 공대 피가 낮았으면 그걸 붙여 적음 (12/17 8트 36% · 킬 판 77~80%)
     if result != "kill" and mythic and raw.get("available") and spells and max(spells.items(), key=lambda kv: kv[1])[0] == "역병의 핏줄" \
             and str(cause.get("code") or "") != "FANG_LATE":
