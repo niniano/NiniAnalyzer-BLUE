@@ -1,8 +1,11 @@
 """Minimal pre-build audit; does not read or modify user session data."""
 from __future__ import annotations
-import ast, json, re
+import ast, json, re, sys
 from pathlib import Path
 ROOT=Path(__file__).resolve().parent
+# 1.6.1: Windows 빌드 서버 콘솔(cp1252)이 못 찍는 글자 하나로 빌드가 멈추지 않게 (1.5.2 · 1.6.0 설치 파일 누락 원인)
+for _st in (sys.stdout, sys.stderr):
+    if hasattr(_st, 'reconfigure'): _st.reconfigure(errors='replace')
 for must_not in ('nini_wcl_pipeline.py', 'resources/brand_personal',
                  'data/live_sessions', '.env', 'engine/nini_archive.py'):
     assert not (ROOT/must_not).exists(), f'Private content found: {must_not}'
@@ -39,7 +42,7 @@ assert (ROOT/'package_public_release.py').is_file()
 entry=(ROOT/'nini_raid_gui.py').read_text(encoding='utf-8')
 assert 'start_error_notice_poll(app)' in entry
 assert 'maybe_show_first_run(app)' in entry
-assert 'PUBLIC_APP_VERSION = "1.6.0"' in gui
+assert 'PUBLIC_APP_VERSION = "1.6.1"' in gui
 print('STAGE 2.4 RELEASE GATE PASS — first-run guide, local-only error notice and packager')
 
 assert (ROOT/'build_public_windows.py').read_text(encoding='utf-8').find("'--contents-directory', '_internal'") >= 0
@@ -57,7 +60,7 @@ assert '_drop_feign_deaths' in (ROOT/'live/boss_mechanics/engine.py').read_text(
 assert 'def _pull_badge_text' in gui and 'def _public_auto_open_latest_session' in gui
 iss=(ROOT/'installer/NiniAnalyzer_Public.iss').read_text(encoding='utf-8-sig')
 assert 'AppId={{' in iss and 'PrivilegesRequired=lowest' in iss and 'AppUserModelID: "{#AppUserModelID}"' in iss
-assert '#define AppVersion "1.6.0"' in iss
+assert '#define AppVersion "1.6.1"' in iss
 assert 'UninstallDelete' not in iss, 'installer must never delete user raid records'
 print('RC4 GATE PASS — scroll, fonts, feign death, puller, first screen, installer')
 
@@ -553,3 +556,5 @@ assert 'def reset_probe(' in _u150 and '"code": "PULL_LOW_HP"' in _u150 and '"co
 assert '"PULL_LOW_HP"' in (ROOT/'live/day_summary_v1.py').read_text(encoding='utf-8'), '1.6.0: day summary reset causes'
 assert (ROOT/'qa/test_public_1_6_0_ulatek_reset_signals.py').is_file() and (ROOT/'README_1_6_0.md').is_file()
 print('1.6.0 GATE PASS — ulatek reset signals (pull low hp · repeat deaths · tankless adds · waves · raid hp)')
+assert (ROOT/'qa/test_public_1_6_1_ci_console.py').is_file() and (ROOT/'README_1_6_1.md').is_file()
+print('1.6.1 GATE PASS - release checks survive cp1252 console')

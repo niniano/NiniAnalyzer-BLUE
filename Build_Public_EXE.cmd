@@ -175,6 +175,9 @@ if errorlevel 1 goto FAIL
 echo [CHECK] 1.6.0 ulatek reset signals (pull low hp, tankless adds)...
 py -3 -m unittest discover -s qa -p "test_public_1_6_0*.py" -v
 if errorlevel 1 goto FAIL
+echo [CHECK] 1.6.1 release checks print on cp1252 console...
+py -3 -m unittest discover -s qa -p "test_public_1_6_1*.py" -v
+if errorlevel 1 goto FAIL
 echo [CHECK] Try mouse-wheel GUI regressions...
 py -3 -m unittest discover -s qa -p test_nini_stage2_2_1_gui_regression.py -v
 if errorlevel 1 goto FAIL
@@ -190,8 +193,8 @@ if errorlevel 1 goto FAIL
 call "%~dp0Build_Installer_Only.cmd" nopause
 if errorlevel 1 goto FAIL
 echo.
-echo [DONE] dist\NiniAnalyzer_Public_1.6.0_Setup_Windows_x64.exe   (give this to guild members)
-echo [DONE] dist\NiniAnalyzer_Public_1.6.0_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
+echo [DONE] dist\NiniAnalyzer_Public_1.6.1_Setup_Windows_x64.exe   (give this to guild members)
+echo [DONE] dist\NiniAnalyzer_Public_1.6.1_Windows_x64_SAFE_FOLDER.zip   (portable, optional)
 pause
 exit /b 0
 :FAIL
