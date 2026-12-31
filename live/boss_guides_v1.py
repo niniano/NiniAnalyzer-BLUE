@@ -24,7 +24,7 @@ import math
 from collections import Counter
 from pathlib import Path
 
-VERSION = "BOSS-GUIDES-V1.10"
+VERSION = "BOSS-GUIDES-V1.11"
 MYTHIC_IDS = (16, 233)       # V1.7: 233 = 유동 신화 (키식스 해방 신화가 이 번호로 저장됨)
 BERSERK = {26662}               # 광폭화 (파수꾼 신화 7:00 관측)
 HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
@@ -306,6 +306,82 @@ OUR_KILLS = {
 }
 
 
+# 1.7.0 (2026-12-31) 12월 우리 신화 킬 20판 (12/17 · 12/20 · 12/21 · 12/28 · 12/29): 12/01 뒤 판은 이 평균과 비교, 그 전 판은 위 값 그대로.
+OUR_KILLS_SINCE = 20261201
+OUR_KILLS_RECENT = {
+    3420: {"kills": (284, 326), "hp": ((30, 83.3), (60, 74.6), (90, 66.7), (120, 54.9), (150, 45.0), (180, 37.9), (210, 30.0), (240, 20.1), (270, 10.4))},
+    3421: {"kills": (337,), "hp": ((30, 81.9), (60, 73.1), (90, 65.2), (120, 56.9), (150, 50.7), (180, 42.2), (210, 33.4), (240, 24.8), (270, 17.6), (300, 10.6), (330, 2.6))},
+    3445: {"kills": (225, 253, 286, 288), "hp": ((30, 77.9), (60, 70.5), (90, 59.3), (120, 46.6), (150, 33.6), (180, 30.4), (210, 19.1))},
+    3455: {"kills": (250, 250, 270, 329), "hp": ((30, 81.1), (60, 70.6), (90, 61.2), (120, 50.6), (150, 40.0), (180, 31.0), (210, 19.4), (240, 10.0))},
+    3470: {"kills": (232, 267, 273, 280), "hp": ((30, 72.4), (60, 56.9), (90, 44.2), (120, 42.9), (150, 42.9), (180, 37.1), (210, 23.0))},
+    3497: {"kills": (242, 248, 256, 260, 265), "hp": ((30, 78.2), (60, 65.6), (90, 56.5), (120, 46.2), (150, 33.0), (180, 23.0), (210, 12.3), (240, 3.8))},
+}
+# 킬 날짜 · 초 — 「우리 최고」 는 그 판 날짜까지의 킬 중 가장 빠른 것 (저장된 기록의 킬도 같이 봄)
+OUR_KILL_LOG = {
+    3420: ((20261217, 326.4), (20261229, 283.8)),
+    3421: ((20261217, 336.7),),
+    3445: ((20261217, 287.8), (20261221, 253.2), (20261228, 224.5), (20261229, 285.5)),
+    3455: ((20261217, 329.2), (20261221, 250.2), (20261228, 250.1), (20261229, 270.0)),
+    3470: ((20261217, 279.9), (20261220, 231.6), (20261228, 266.9), (20261229, 272.5)),
+    3497: ((20261217, 260.0), (20261220, 248.2), (20261221, 255.9), (20261228, 242.1), (20261229, 265.0)),
+}
+
+# 1.7.0 헛풀: 20초 안에 끝나고 보스 피가 거의 그대로 (12월 6판이 5~13초 · 보스 피 99.9%+) → 전멸 원인을 매기지 않음
+FALSE_PULL_SEC = 20.0
+FALSE_PULL_HP = 99.0
+
+
+def date_key(ts) -> int | None:
+    """「12/28/2026 21:56:04」 → 20261228."""
+    try:
+        mo, dd, yy = str(ts).split()[0].split("/")
+        return int(yy) * 10000 + int(mo) * 100 + int(dd)
+    except (ValueError, IndexError):
+        return None
+
+
+def our_ref(enc: int, day: int | None = None) -> dict | None:
+    enc = int(enc or 0)
+    if day is not None and day >= OUR_KILLS_SINCE and enc in OUR_KILLS_RECENT:
+        return OUR_KILLS_RECENT[enc]
+    return OUR_KILLS.get(enc)
+
+
+def our_best(enc: int, duration: float, day: int | None = None, stored=()) -> tuple[float | None, float | None]:
+    """(그 판까지 우리 최고, 이번 판을 뺀 이전 최고)."""
+    enc = int(enc or 0)
+    base = list((OUR_KILLS.get(enc) or {}).get("kills") or ())
+    log = [s for d, s in OUR_KILL_LOG.get(enc, ()) if day is not None and d <= day]
+    rest = [float(x) for x in base + log + list(stored or ())]
+    if not rest:
+        return None, None
+    prev = [x for x in rest if abs(x - float(duration)) > 1.0]
+    return min(rest + ([float(duration)] if day is not None else [])), (min(prev) if prev else None)
+
+
+def stored_kills(try_dir, enc: int, start_ts) -> list[float]:
+    """같은 저장소의 신화 킬 시간 (이 판까지). 이름은 읽지 않음."""
+    from datetime import datetime
+    def when(x):
+        try:
+            return datetime.strptime(str(x).split(".")[0], "%m/%d/%Y %H:%M:%S")
+        except ValueError:
+            return None
+    me = when(start_ts)
+    out = []
+    try:
+        root = Path(try_dir).resolve().parents[2]
+        for p in root.glob(f"*/{int(enc)}_*/try_*KILL*/meta.json"):
+            m = read_json(p)
+            t = when(m.get("startTimestamp"))
+            if (int(m.get("difficultyID") or 0) in MYTHIC_IDS and str(m.get("result") or "").lower() == "kill"
+                    and me is not None and t is not None and t <= me and float(m.get("durationSec") or 0) > 30):
+                out.append(float(m["durationSec"]))
+    except (OSError, IndexError, ValueError, TypeError):
+        pass
+    return out
+
+
 # 다른 공대 신화 킬 (WCL boss_refs 2026-10-22 · 사용자 지정 킬 로그): 킬 시간, 단계 시작(HP로 넘어가는 단계만 의미 있음).
 OTHER_KILLS = {
     3420: {"kills": (302, 310, 326)},
@@ -335,8 +411,8 @@ def other_stage_txt(enc: int, stage: str, start) -> str | None:
     return f"{stage} 진입 {mmss(start)} (다른 공대 {mmss(min(xs))}~{mmss(max(xs))})"
 
 
-def our_kill_hp(enc: int, sec: float):
-    ref = OUR_KILLS.get(int(enc or 0))
+def our_kill_hp(enc: int, sec: float, day: int | None = None):
+    ref = our_ref(enc, day)
     if not ref or sec is None:
         return None
     pts = [(0, 100.0)] + list(ref["hp"])
@@ -869,7 +945,40 @@ def owner_cd_line(cfg: dict | None, rec: list | None, hp: list | None, duration:
 
 # ---------------------------------------------------------------- 결론 다섯 줄
 
-def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = None) -> dict:
+def reset_lines(probe: dict | None, duration: float) -> tuple[list[str], dict | None]:
+    """1.7.0 공대가 끊은 판(사망 몇 명뿐) 앞의 신호 → (「리셋전」 신호, 뿌리 원인). 근거가 없으면 원인은 None."""
+    if not (probe or {}).get("available"):
+        return [], None
+    from collections import defaultdict
+    sig, root = [], None
+    mx = probe.get("pullMaxHp") or {}
+    med = sorted(mx.values())[len(mx) // 2] if len(mx) >= 8 else None
+    low = sorted(((n, m) for n, m in mx.items() if med and m < 0.5 * med), key=lambda x: x[1])
+    dn = defaultdict(list)
+    for t, n, sp in probe.get("deaths") or []:
+        dn[n].append((t, sp))
+    n_d = sum(len(v) for v in dn.values())
+    if low:
+        sig.append("풀 시작 최대 생명력 낮음 " + " · ".join(f"{n} {100 * m / med:.0f}%" for n, m in low[:3]))
+    if n_d:
+        sig.append(f"사망 {n_d}번 " + " · ".join(f"{n} {mmss(t)}" + (f" {sp}" if sp else "") for n, v in list(dn.items())[:4] for t, sp in v[:2]))
+    rh = probe.get("raidHp") or {}
+    k = min(rh, key=rh.get) if rh else None
+    if k is not None:
+        sig.append(f"공대 피 최저 {rh[k]:.0f}% ({mmss(k)})")   # 참고만 · 원인으로 안 씀
+    hit = next(((n, m) for n, m in low if n in dn), None)
+    if hit:
+        n, m = hit
+        root = {"text": f"{n} 풀 시작 최대 생명력 {100 * m / med:.0f}% → {mmss(dn[n][0][0])} 사망 → 리셋", "conf": "추정", "group": "풀 시작 생명력 낮음",
+                "advice": "풀 걸기 전에 전원 최대 생명력 확인 (부활 덜 됨 · 장비 · 버프)"}
+    elif n_d >= 2:
+        root = {"text": f"리셋 전 사망 {n_d}번 (" + " · ".join(f"{mmss(t)} {n}" + (f" {sp}" if sp else "") for n, v in list(dn.items())[:3] for t, sp in v[:2]) + ") → 리셋",
+                "conf": "추정", "group": "리셋 전 사망", "advice": "리셋 전에 죽은 기술부터 막기"}
+    return sig, root
+
+
+def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = None, probe: dict | None = None,
+          stored=()) -> dict:
     enc = int(meta.get("encounterID") or (facts.get("encounter") or {}).get("encounterID") or 0)
     spec = SPECS.get(enc)
     # 우리 킬 기준선은 신화 킬로 만든 것이라 신화 트라이에만 붙인다 (영웅·일반은 비교 안 함).
@@ -883,6 +992,13 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
         return {"version": VERSION, "excluded": True, "stages": [],
                 "lines": {"어디까지": f"가짜/리셋 풀 · {duration:.1f}초", "첫 실수": "-", "전멸 원인": "판정 제외",
                           "딜·힐": "-", "다음 풀": "-"}}
+    day = date_key(meta.get("startTimestamp"))
+    if not kill and duration <= FALSE_PULL_SEC and len(facts.get("deaths") or []) <= 4 and (hp[-1][1] >= FALSE_PULL_HP if hp else hp is not None and duration <= 10.0):
+        nd = len(facts.get("deaths") or [])
+        return {"version": VERSION, "excluded": True, "falsePull": True, "encounterID": enc, "durationSec": duration, "stages": [],
+                "cause": {"text": "판정 제외", "confidence": "확정", "group": "판정 제외"},
+                "lines": {"어디까지": f"헛풀 · {duration:.0f}초" + (f" · 보스 HP {hp[-1][1]:.0f}%" if hp else "") + (f" · 사망 {nd}명" if nd else ""),
+                          "첫 실수": "-", "전멸 원인": "판정 제외 (풀 직후 끊음" + (" · 보스 피 그대로)" if hp else ")"), "딜·힐": "-", "다음 풀": "-"}}
     roster = facts.get("roster") or []
     healers = {short(r.get("name")) for r in roster if int(r.get("specID") or 0) in HEALER_SPECS}
     deaths = deaths_of(facts)
@@ -915,6 +1031,7 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
 
     # 전멸 원인
     cause, conf, advice, group = None, "미확정", None, None
+    reset_sig: list = []
     casts = {int(r.get("spellID") or 0) for r in (facts.get("enemyCastSummary") or [])}
     if not kill:
         bz = cast_times(facts, BERSERK)
@@ -978,6 +1095,9 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
         if cause is None and len(deaths) < max(3, int((len(roster) or 20) * 0.3)):
             cause, conf, group = f"사망 {len(deaths)}명뿐 · 공대가 직접 끊은 리셋으로 보임", "추정", "리셋"
             advice = "리셋한 이유(첫 사망·딜 진도)를 메모에 남겨 두면 다음 판정에 씁니다."
+            reset_sig, _root = reset_lines(probe, duration)   # 1.7.0 리셋 앞 원인
+            if _root:
+                cause, conf, group, advice = _root["text"], _root["conf"], _root["group"], _root["advice"]
         if cause is None:
             cause, group = "붕괴 구간을 찾지 못함 (사망이 흩어짐)", "원인 미확정"
     else:
@@ -1004,7 +1124,7 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
     # 딜·힐
     dps = []
     if end_hp is not None and not kill:
-        ref_hp = our_kill_hp(enc, duration) if mythic else None
+        ref_hp = our_kill_hp(enc, duration, day) if mythic else None
         if ref_hp is not None:
             diff = end_hp - ref_hp
             pace = "느림" if diff > 3 else ("비슷" if diff >= -3 else "빠름")
@@ -1039,10 +1159,10 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
     pre_heal = sorted({d["name"] for d in before if d["name"] in healers})
     dps.append(f"붕괴 전 사망 {len(before)}명" + (f" (힐러 {', '.join(pre_heal)})" if pre_heal else ""))
     if kill:
-        ks = ((OUR_KILLS.get(enc) or {}).get("kills") or ()) if mythic else ()
-        best = min(ks) if ks else None
+        best, prev_best = our_best(enc, duration, day, stored) if mythic else (None, None)
         other = other_kill_txt(enc) if mythic else None
-        refs_ = [x for x in ((f"우리 최고 {mmss(best)}" if best else None), other) if x]
+        refs_ = [x for x in ((f"우리 최고 {mmss(best)}" if best else None),
+                             (f"신기록 · 이전 {mmss(prev_best)}" if day is not None and prev_best and duration < prev_best - 1.0 else None), other) if x]
         heal_dead = sorted({d['name'] for d in deaths if d['name'] in healers})
         dps = [f"처치 {mmss(duration)}" + (f" ({' · '.join(refs_)})" if refs_ else "")] + stage_refs + hp_marks
         dps.append(f"사망 {len(deaths)}명" + (f" (힐러 {', '.join(heal_dead)})" if heal_dead else ""))
@@ -1083,6 +1203,8 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
             extra.append(f"{k['label']}  시전 {n_start} · 차단 {kicked} · 놓침 {n_done}" + (f" (첫 놓침 {mmss(done_[0])})" if done_ else ""))
             if n_done and not kill:
                 dps.append(f"{k['label']} 놓침 {n_done}번")
+    if reset_sig:
+        extra.append("리셋전  " + " · ".join(reset_sig))
     if any(w["count"] for w in win):
         extra.append("사망 구간  " + " · ".join(f"{w['name']} {w['count']}명" for w in win if w["count"]))
     if hp_marks and kill:
@@ -1130,7 +1252,17 @@ def build_from_dir(try_dir, use_raw: bool = True) -> dict:
     raw_path = d / str(meta.get("rawFile") or "raw.log.gz")
     hp = scan_boss_hp(raw_path, str(meta.get("startTimestamp") or ""), spec.get("bossNpcs") or ()) if use_raw and spec else []
     rawc = scan_raw_checks(raw_path, str(meta.get("startTimestamp") or ""), spec.get("raw_checks")) if use_raw and spec.get("raw_checks") else None
-    return build(meta, facts, hp, rawc)
+    stored = stored_kills(d, enc, meta.get("startTimestamp")) if spec and str(meta.get("result") or "").lower() == "kill" else ()
+    out = build(meta, facts, hp, rawc, stored=stored)
+    if use_raw and (out.get("cause") or {}).get("group") == "리셋":   # 1.7.0 끊은 판만 로그를 한 번 더 읽음
+        try:
+            from live.ulatek_conclusion_v1 import reset_probe
+            probe = reset_probe(raw_path, str(meta.get("startTimestamp") or ""), float(meta.get("durationSec") or 0))
+        except Exception:
+            probe = None
+        if probe and probe.get("available"):
+            out = build(meta, facts, hp, rawc, probe=probe, stored=stored)
+    return out
 
 
 # ---------------------------------------------------------------- 시간축 보스 시전 (화면용)

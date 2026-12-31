@@ -650,6 +650,8 @@ def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
                 continue
             who = short(f[6].strip('"'))
             if died:
+                if f[-1].strip() == "1":
+                    continue   # 1.7.0 죽은 척하기는 사망이 아님
                 out["deaths"].append((round(s, 2), who, last.get(who, "")))
                 continue
             if not f[1].startswith(("Player-", "Pet-")):
