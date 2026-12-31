@@ -21,10 +21,11 @@ import csv
 import gzip
 import json
 import math
+import re
 from collections import Counter
 from pathlib import Path
 
-VERSION = "BOSS-GUIDES-V1.11"
+VERSION = "BOSS-GUIDES-V1.12"
 MYTHIC_IDS = (16, 233)       # V1.7: 233 = 유동 신화 (키식스 해방 신화가 이 번호로 저장됨)
 BERSERK = {26662}               # 광폭화 (파수꾼 신화 7:00 관측)
 HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
@@ -36,6 +37,35 @@ HEALER_SPECS = {65, 105, 256, 257, 264, 270, 1468}
 # windows: (이름, 기준 시전, 시작 +초, 끝 +초, 조언) · abs_windows: (이름, 시작초, 끝초, 조언)
 # timeline: 시간축 스킬별 줄에 올릴 보스 시전 · anchors: 점선(주기 기준)
 SPECS: dict[int, dict] = {
+    # 1.7.0 님리사 웨이브콜러 (물결의 동굴) — 우리 로그 3판(신화 킬 3:57 · 영웅 킬 3:28 · 영웅 전멸 2:26) + method.gg 공략
+    #   거품에 닿은 멀록 수만큼 거품이 터질 때(2:00 · 3:50) 광전사가 나와 3초마다 「고동치는 해일」 → 킬 2판은 광전사 0
+    3379: {
+        "name": "님리사 웨이브콜러", "bossNpcs": ("-252959-",),
+        "stages": {"kind": "cycle", "anchors": (1258673,), "gap": 40, "offset": 13, "first": "1거품", "label": "{n}거품",
+                   "labelStart": 2, "anchorStarts": False, "killChips": 2},
+        "mass": {
+            1271380: ("고동치는 해일 (광전사)", "멀록이 거품에 닿기 전에 처치 · 광전사가 나오면 무조건 먼저 잡기."),
+            1265425: ("상어 (물에 빠짐)", "거품이 터질 때 넉백 → 물에 빠지면 상어 · 거품 가까이 서거나 관문으로 넉백 끊기."),
+            1258677: ("휘몰아치는 소용돌이", "소용돌이는 틈 하나로 지나감 · 틈에 미리 모이기."),
+            1266340: ("거품 터짐 (펑!)", "거품이 터질 때 공대 뎀감 · 힐 쿨."),
+            1313448: ("서리 구체 밟기", "구체 밟은 사람은 16초 동안 냉기 피해 증가 · 탱이나 면역 · 생존기 있는 사람이 한 개씩 번갈아."),
+            1313450: ("서리 폭발 (구체 연달아 밟음)", "신화는 구체를 밟을 때마다 공대 피해 · 몇 초씩 나눠 밟기."),
+            1260843: ("심연의 비", "4초 공대 피해 + 도트 · 비마다 힐 쿨 하나 · 거품 터짐과 겹치지 않게 체력 채우기."),
+            1257654: ("잔존하는 서리 장판", "구체 자리에 남는 장판 피하기 · 거품 앞과 지나갈 길엔 안 깔리게."),
+            1271458: ("물 분출 (탱)", "받는 피해가 쌓이니 탱 교대."),
+            1282945: ("질풍의 얼음칼날 (탱)", "받는 피해가 쌓이니 탱 교대."),
+            1313393: ("오싹한 서리", "대상자는 구체를 거품 · 이동길 밖에 떨구기."),
+        },
+        "avoid": (1265425, 1258677, 1271380),
+        "windows": (("거품 터짐", 1258673, 4, 18, "거품 터질 때 공대 뎀감 + 힐 쿨 · 넉백으로 물에 빠지지 않기."),
+                    ("심연의 비", 1260837, 0, 10, "심연의 비마다 힐 쿨 하나.")),
+        "abs_windows": (),
+        "timeline": {1260837: "심연의 비", 1284015: "매혹하는 거품", 1281951: "물 분출", 1282937: "질풍의 얼음칼날",
+                     1313393: "오싹한 서리", 1258673: "휘몰아치는 소용돌이"},
+        "anchors": (1258673,),
+        "colors": {"심연의 비": "blue", "매혹하는 거품": "purple", "물 분출": "gray", "질풍의 얼음칼날": "gray",
+                   "오싹한 서리": "yellow", "휘몰아치는 소용돌이": "red", "고동치는 해일": "red"},
+    },
     3445: {
         "name": "매장된 파수꾼", "bossNpcs": ("-258557-", "-258558-"),
         "stages": {"kind": "cycle", "anchors": (1284588,), "gap": 20, "first": "오프너", "label": "{n}주기",
@@ -945,6 +975,36 @@ def owner_cd_line(cfg: dict | None, rec: list | None, hp: list | None, duration:
 
 # ---------------------------------------------------------------- 결론 다섯 줄
 
+def scan_bubble(raw_path, start_ts: str) -> dict | None:
+    """1.7.0 님리사: 거품에 닿은 멀록 수 (거품 추적기 버프) · 광전사 등장 · 고동치는 해일."""
+    p, start = Path(raw_path), _ts_of(start_ts)
+    if not p.is_file() or start is None:
+        return None
+    out = {"murlocs": [], "berserkers": [], "pulses": []}
+    seen = set()
+    opener = gzip.open if str(p).endswith(".gz") else open
+    with opener(p, "rb") as fh:
+        for raw in fh:
+            if b"-253180-" not in raw and b"Murloc in bubble" not in raw:
+                continue
+            head, _, payload = raw.decode("utf-8", errors="replace").rstrip("\r\n").partition("  ")
+            t = _ts_of(head)
+            f = payload.split(",")
+            if t is None or len(f) < 11:
+                continue
+            sec = round((t - start).total_seconds(), 1)
+            m = re.search(r"(\d+) Murloc in bubble", f[10])
+            if m and f[0] == "SPELL_AURA_APPLIED":
+                out["murlocs"].append((sec, int(m.group(1))))
+            elif "-253180-" in f[1]:
+                if f[1] not in seen:
+                    seen.add(f[1])
+                    out["berserkers"].append(sec)
+                if f[9] == "1271380" and "DAMAGE" in f[0] and (not out["pulses"] or sec - out["pulses"][-1] > 2.0):
+                    out["pulses"].append(sec)
+    return out
+
+
 def reset_lines(probe: dict | None, duration: float) -> tuple[list[str], dict | None]:
     """1.7.0 공대가 끊은 판(사망 몇 명뿐) 앞의 신호 → (「리셋전」 신호, 뿌리 원인). 근거가 없으면 원인은 None."""
     if not (probe or {}).get("available"):
@@ -1103,6 +1163,22 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
     else:
         cause, conf, group = "처치", "확정", "처치"
 
+    # 1.7.0 님리사: 멀록이 거품에 닿음 → 거품 터짐 → 광전사 → 고동치는 해일
+    bub = (rawc or {}).get("bubble") or {}
+    bub_txt = ""
+    if bub.get("murlocs") or bub.get("berserkers"):
+        mur = max((n for _t, n in bub.get("murlocs") or []), default=0)
+        bub_txt = (f"거품에 닿은 멀록 {mur}마리 이상" if mur else "거품에 닿은 멀록 확인 불가") + f" · 광전사 {len(bub.get('berserkers') or [])}마리"
+    if not kill and bub.get("berserkers") and collapse is not None:
+        b0 = bub["berserkers"][0]
+        n_b = sum(1 for d in deaths if d["sec"] >= b0 and 1271380 in (d.get("spellID"), d.get("rawSpellID")))
+        if -1.0 <= collapse - b0 <= 25.0 and n_b >= 3:
+            mt = [(t, n) for t, n in bub.get("murlocs") or [] if t <= b0]
+            cause = ((f"멀록 {mt[-1][1]}마리가 거품에 닿음 ({mmss(mt[-1][0])}) → " if mt else "") +
+                     f"{mmss(b0)} 광전사 {len([t for t in bub['berserkers'] if t <= b0 + 5.0])}마리 → 고동치는 해일 {n_b}명 사망")
+            conf, group, advice = "확정", "멀록이 거품에 닿음 → 광전사", spec["mass"][1271380][1]
+            if mt and (first is None or mt[0][0] < first["sec"]):
+                first_txt = f"{mmss(mt[0][0])} 멀록 {mt[0][1]}마리가 거품에 닿음 [확정]"
     # V1.6 공포 중 리혼·결의 → 바로 뒤 붕괴 (인벤 신화 공략) [추정]
     rawc = rawc or {}
     imm = rawc.get("fearImmune") or []
@@ -1203,6 +1279,8 @@ def build(meta: dict, facts: dict, hp: list | None = None, rawc: dict | None = N
             extra.append(f"{k['label']}  시전 {n_start} · 차단 {kicked} · 놓침 {n_done}" + (f" (첫 놓침 {mmss(done_[0])})" if done_ else ""))
             if n_done and not kill:
                 dps.append(f"{k['label']} 놓침 {n_done}번")
+    if bub_txt:
+        extra.append(bub_txt)
     if reset_sig:
         extra.append("리셋전  " + " · ".join(reset_sig))
     if any(w["count"] for w in win):
@@ -1252,6 +1330,8 @@ def build_from_dir(try_dir, use_raw: bool = True) -> dict:
     raw_path = d / str(meta.get("rawFile") or "raw.log.gz")
     hp = scan_boss_hp(raw_path, str(meta.get("startTimestamp") or ""), spec.get("bossNpcs") or ()) if use_raw and spec else []
     rawc = scan_raw_checks(raw_path, str(meta.get("startTimestamp") or ""), spec.get("raw_checks")) if use_raw and spec.get("raw_checks") else None
+    if use_raw and enc == 3379:
+        rawc = dict(rawc or {}, bubble=scan_bubble(raw_path, str(meta.get("startTimestamp") or "")))
     stored = stored_kills(d, enc, meta.get("startTimestamp")) if spec and str(meta.get("result") or "").lower() == "kill" else ()
     out = build(meta, facts, hp, rawc, stored=stored)
     if use_raw and (out.get("cause") or {}).get("group") == "리셋":   # 1.7.0 끊은 판만 로그를 한 번 더 읽음

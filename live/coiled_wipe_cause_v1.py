@@ -1535,6 +1535,78 @@ def _immunity_active(rows: list, target: str, sec: float) -> str | None:
     return ", ".join(on) if on else None
 
 
+# 1.7.0 (12/29 2:09): 공대가 직접 끊은 판은 피가 절반 넘게 남은 채 치명타 없이 줄줄이 죽는다 (21명 중 18명 · 탱 1:48 절단 사망 뒤)
+SELF_RESET_MIN = 8
+SELF_RESET_SHARE = 0.7
+SELF_RESET_ROOT_SEC = 40.0
+
+
+def healthy_deaths(raw_path, start_ts: str) -> list[dict]:
+    """사망마다 직전 피 · 마지막 1초 피해 → healthy: 3초 안 피가 절반 이상이고 큰 피해가 없음 (떨어짐 등 직접 죽음). 죽은 척하기 제외."""
+    p, start = Path(raw_path), _abs_sec(start_ts)
+    if not p.is_file() or start is None:
+        return []
+    hp, dmg, out = {}, {}, []
+    opener = gzip.open if str(p).endswith(".gz") else open
+    with opener(p, "rb") as fh:
+        for raw in fh:
+            if b"Player-" not in raw:
+                continue
+            head, _, payload = raw.decode("utf-8", errors="replace").rstrip("\r\n").partition("  ")
+            f = payload.split(",")
+            if len(f) < 9:
+                continue
+            t = _abs_sec(head)
+            if t is None:
+                continue
+            sec = t - start
+            if f[0] == "UNIT_DIED":
+                if f[5].startswith("Player-") and f[-1].strip() != "1":
+                    h = hp.get(f[5])
+                    hit = sum(a for q, a in dmg.get(f[5]) or [] if sec - q <= 1.0)
+                    out.append({"sec": round(sec, 2), "name": short(f[6].strip('"')),
+                                "healthy": bool(h and sec - h[0] <= 3.0 and h[1] >= 0.5 * h[2] and hit < 0.5 * h[2])})
+                continue
+            if "_DAMAGE" in f[0] and f[0] != "SWING_DAMAGE_LANDED" and f[5].startswith("Player-"):
+                try:
+                    dmg.setdefault(f[5], []).append((sec, int(f[-11])))
+                except (ValueError, IndexError):
+                    pass
+            for i in (9, 12):
+                if len(f) > i + 3 and f[i].startswith("Player-") and f[i + 2].isdigit() and f[i + 3].isdigit() and int(f[i + 3]) > 10000:
+                    hp[f[i]] = (sec, int(f[i + 2]), int(f[i + 3]))
+                    break
+    return out
+
+
+def _abs_sec(text: str):
+    """「12/29/2026 20:57:47.0859」 → 초 (날짜까지 셈 · 자정 넘어가도 됨)."""
+    from datetime import datetime
+    try:
+        day, clock = str(text).split()[:2]
+        mo, dd, yy = day.split("/")
+        h, mi, s = clock.split(":")
+        return datetime(int(yy), int(mo), int(dd)).toordinal() * 86400 + int(h) * 3600 + int(mi) * 60 + float(s)
+    except ValueError:
+        return None
+
+
+def self_reset_root(rows: list, facts: dict | None, col_sec) -> dict | None:
+    """원인 미확정 붕괴 → 공대가 직접 끊은 판이면 그 앞 원인(탱 사망 먼저)."""
+    if col_sec is None:
+        return None
+    late = [r for r in rows if r["sec"] >= float(col_sec) - 0.5]
+    ok = [r for r in late if r["healthy"]]
+    if len(ok) < SELF_RESET_MIN or len(ok) < SELF_RESET_SHARE * len(late):
+        return None
+    fell = {r["name"] for r in rows if r["healthy"] and r["sec"] < float(col_sec) - 0.5}
+    tanks = {short(r.get("name")) for r in ((facts or {}).get("roster") or []) if safe_int(r.get("specID")) in TANK_SPECS}
+    pre = [d for d in sorted((facts or {}).get("deaths") or [], key=lambda x: float(x.get("sec") or 0))
+           if 0 < float(col_sec) - float(d.get("sec") or 0) <= SELF_RESET_ROOT_SEC and short(d.get("name")) not in fell]
+    td = [d for d in pre if short(d.get("name")) in tanks]
+    return {"n": len(ok), "total": len(late), "root": (td or pre or [None])[0], "tank": bool(td)}
+
+
 def build_from_dir(try_dir, use_raw: bool = True, kick_note=None, kick_rules=None) -> dict:
     d = Path(try_dir)
     meta = read_json(d / "meta.json")
@@ -1542,4 +1614,27 @@ def build_from_dir(try_dir, use_raw: bool = True, kick_note=None, kick_rules=Non
     raid = read_json(d / "raid_wipe_review.json") or read_json(d / "raid_review.json")
     facts = read_json(d / "raid_facts.json")
     raw = scan_raw(d / str(meta.get("rawFile") or "raw.log.gz"), str(meta.get("startTimestamp") or "")) if use_raw else {}
-    return build(meta, mech, raid, facts, raw, kick_note, kick_rules)
+    out = build(meta, mech, raid, facts, raw, kick_note, kick_rules)
+    c = out.get("cause") or {}
+    if use_raw and c.get("code") == "UNKNOWN" and c.get("sec") is not None and str(meta.get("result") or "").lower() != "kill":
+        try:
+            sr = self_reset_root(healthy_deaths(d / str(meta.get("rawFile") or "raw.log.gz"), str(meta.get("startTimestamp") or "")),
+                                 facts, c.get("sec"))
+        except Exception:
+            sr = None
+        if sr:
+            tail = f"{mmss(c['sec'])} 공대가 직접 끊음 ({sr['n']}/{sr['total']}명이 피가 절반 넘게 남은 채 사망)"
+            r = sr["root"]
+            if r:
+                who = ("탱 " if sr["tank"] else "") + short(r.get("name"))
+                sp = _death_spell(r)[1]
+                lab = f"{mmss(r.get('sec'))} {who} 사망" + (f" ({sp})" if sp else "") + f" → {tail}"
+                nxt = (("절단은 탱 교대와 생존기 먼저 · " if sr["tank"] else "절단은 탱 앞으로 나감 · 탱 말고는 줄잔 앞에 서지 않기 · ") if sp == "절단" else "") + f"{who} 사망 원인부터 확인."
+            else:
+                lab, nxt = tail, "끊은 이유를 메모에 남겨 두면 다음에 같이 봅니다."
+            c.update({"group": "사망 → 공대가 끊은 리셋" if r else "공대가 끊은 리셋", "code": "SELF_RESET", "label": lab,
+                      "confidence": "likely", "next": nxt})
+            out["cause"] = c
+            out["lines"]["전멸 원인"] = f"{lab} [{CONF['likely']}]"
+            out["lines"]["다음 풀"] = nxt
+    return out

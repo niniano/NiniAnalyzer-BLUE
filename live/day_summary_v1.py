@@ -23,7 +23,7 @@ import statistics
 from collections import Counter, defaultdict
 from pathlib import Path
 
-VERSION = "1.7.0-DAY"
+VERSION = "1.7.0b-DAY"
 CACHE_NAME = "day_summary_v1.json"
 SUPPORTED = {3429, 3492}
 

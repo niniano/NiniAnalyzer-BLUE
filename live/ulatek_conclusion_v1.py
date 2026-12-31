@@ -244,7 +244,11 @@ RESET_PRE_DEATHS = 2
 #   12/28 6트: 한 사람이 풀 시작부터 최대 생명력 35%(35만 · 평소 99만) → 0:49 유해한 난타 한 방 → 전투부활 → 1:02 파도 → 1:15 리셋
 PULL_LOW_HP_SHARE = 0.5          # 풀 시작 20초 안 최대 생명력이 공대 중앙값의 50% 아래
 PULL_HP_WINDOW = 20.0
-TANKLESS_NONTANK_MIN = 2         # 유체 · 꼬리 평타를 탱(가장 많이 맞은 2명) 말고 10초 안에 2명 넘게 → 탱이 안 붙음
+TANKLESS_NONTANK_MIN = 3         # 유체 · 꼬리 평타를 탱(가장 많이 맞은 2명) 말고 10초 안에 3명 이상 → 탱이 안 붙음 (1.7.0: 2명은 킬 판에도 나옴 · 3명은 킬 5판의 5분 안에 0번)
+# 1.7.0 부식의 파도 피해는 모두 울라텍 이름이지만 시전은 셋: 울라텍 앞 1319282 · 큰 꼬리 1311807 (0:56 · 1:53) · 꼬리 분신 1298570.
+#   12월 신화 74판에서 꼬리 분신 파도는 0:38 · 0:59 · 1:09 · 1:56 · 2:06 · 2:12 · 2:24 · 2:37 · 4:53 · 5:06 에만 나옴 (예외 0) · 유체가 쓴 파도 0
+WAVE_CASTS = {1319282: "앞", 1311807: "앞", 1298570: "꼬리"}
+WAVE_HIT_SEC = 14.0
 RESET_WAVE_MIN = 4               # 부식의 파도 한 번에 4명 넘게
 RESET_RAID_HP_LOW = 40.0         # 공대 피 중앙값이 40% 아래로
 RESET_ROOT_CODES = {"EGG_VIPER", "VIPER_HEART1_LAKE", "HEART1_LAKE", "LAKE_RESET", "UNCHECKED_RAGE", "COLLAPSE", "UNKNOWN"}
@@ -271,7 +275,7 @@ NEXT = {
     "doomscale_alive": "약화된 파멸비늘을 심장에 최대한 붙여 파킹(웅덩이 감수)하고 2심장 동안 심장 타겟 광.",
     "calcified_corpse": "뱀의 물어뜯기 만료 전에 흡수 담당이 받으세요 (석회화한 시체 0명).",
     "pull_low_hp": "풀 걸기 전에 전원 최대 생명력 확인 (부활 덜 됨 · 장비 · 버프) · 낮은 사람 있으면 풀 미루기 — 1페 0:49 유해한 난타(꼬리)는 공대 전체를 2초마다 침.",
-    "tankless_adds": "꼬리(선혈 방울꼬리) · 유체는 탱이 바로 붙기 · 평타와 유체 파도가 공대로 가면 리셋 콜이 나옴.",
+    "tankless_adds": "꼬리(선혈 방울꼬리) · 유체는 탱이 바로 붙기 · 평타가 공대로 가면 리셋 콜이 나옴.",
     "pus_bite": "물어뜯기 빨간원 대상이 흉물 곪은 폭발 때 돔 밖이면 폭발 + 물어뜯기를 같이 맞아 죽고 석회화한 시체가 터짐 · 곪은 폭발(7:45 무렵)엔 반드시 돔 안 · 대상은 생존기.",
     "egg_ground": "바닥에 알 남기지 않기: 아무도 안 든 알이 깨지면 공대 전체 「부패한 막」 + 살무사 · 알 담당 인원과 순서 확인 · 비는 알은 가까운 사람이 바로 줍기.",
     "big_egg_unpicked": "큰 알 4개 다 집기: 담당 4명이 정한 시각에 집기 · 4:19 마지막 알림 때 남은 알은 가까운 사람이 집기 (안 집은 알은 4:24 게걸스러운 파멸비늘 → 공포의 포효) · 들고 20초 안에 가마솥.",
@@ -616,7 +620,7 @@ def scan_raw(raw_path, start_ts: str) -> dict:
 
 def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
     """1.6.0 리셋 전 신호 — 풀 시작 최대 생명력 · 사망(같은 사람 반복 포함) · 유체/꼬리 평타 대상 · 파도 인원 · 공대 피."""
-    out = {"pullMaxHp": {}, "deaths": [], "melee": {}, "meleeCount": {}, "waves": {}, "raidHp": {}, "available": False}
+    out = {"pullMaxHp": {}, "deaths": [], "melee": {}, "meleeCount": {}, "waves": {}, "waveCasts": [], "raidHp": {}, "available": False}
     p = Path(raw_path) if raw_path else None
     if p is None or not p.is_file():
         return out
@@ -636,7 +640,8 @@ def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
             head = raw[:110]
             dmg = b"_DAMAGE," in head and b",Player-" in raw[:200]
             died = b"UNIT_DIED," in head
-            if not (dmg or died):
+            wcast = b"SPELL_CAST_SUCCESS," in head and any(f",{i},".encode() in raw[:400] for i in WAVE_CASTS)
+            if not (dmg or died or wcast):
                 continue
             line = raw.decode("utf-8", errors="replace").rstrip("\r\n")
             ts, _, payload = line.partition("  ")
@@ -646,6 +651,10 @@ def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
             if s > until_sec:
                 break
             f = payload.split(",")
+            if wcast:
+                if len(f) > 9 and f[9].isdigit() and int(f[9]) in WAVE_CASTS:
+                    out["waveCasts"].append((round(s, 1), WAVE_CASTS[int(f[9])]))
+                continue
             if len(f) < 7 or not f[5].startswith("Player-"):
                 continue
             who = short(f[6].strip('"'))
@@ -675,6 +684,21 @@ def reset_probe(raw_path, start_ts: str, until_sec: float) -> dict:
     out["raidHp"] = {k: _st.median(v.values()) for k, v in hp.items() if len(v) >= 8}
     out["available"] = True
     return out
+
+
+def wave_origin(casts, sec) -> str:
+    """1.7.0 파도에 맞은 시각 → 어느 파도였나 「2:12 꼬리 파도」. 앞 · 꼬리가 겹치면 둘 다 적음 · 못 찾으면 빈칸."""
+    near = [(t, k) for t, k in casts or [] if 0.5 <= float(sec) - t <= WAVE_HIT_SEC]
+    if not near:
+        return ""
+    kinds = {k for _t, k in near}
+    if len(kinds) > 1:
+        return f"{mmss(min(t for t, _k in near))} 앞 파도나 {mmss(max(t for t, k in near if k == '꼬리'))} 꼬리 파도"
+    ts = []
+    for t, _k in sorted(near):
+        if not ts or t - ts[-1] > 2.0:
+            ts.append(t)
+    return "·".join(mmss(t) for t in ts[-2:]) + f" {near[0][1]} 파도"
 
 
 def ref_hp_at(sec):
@@ -2917,7 +2941,9 @@ def build(meta: dict, mech: dict, raid: dict, facts: dict, raw: dict | None = No
         if _tl:
             reset_signals.append("유체·꼬리 평타가 탱 말고 " + " · ".join(f"{mmss(k)}~ {len(v)}명" for k, v in _tl[:3]) + " (탱이 안 붙음?)")
         if _wv:
-            reset_signals.append("부식의 파도 " + " · ".join(f"{mmss(k)} {len(v)}명" for k, v in _wv[:3]))
+            reset_signals.append("부식의 파도 " + " · ".join(
+                f"{mmss(k)} {len(v)}명" + (f" ({wave_origin(_probe.get('waveCasts'), k)})" if wave_origin(_probe.get("waveCasts"), k) else "")
+                for k, v in _wv[:3]))
         if _hpk:
             reset_signals.append(f"공대 피 최저 {_hpk[1]:.0f}% ({mmss(_hpk[0])})" + (" ⚠" if _hpk[1] < RESET_RAID_HP_LOW else ""))
         _code1 = str(cause.get("code") or "")

@@ -67,7 +67,7 @@ class Wired(unittest.TestCase):
     src = Path(U.__file__).read_text(encoding="utf-8")
 
     def test_rules(self):
-        self.assertEqual((U.PULL_LOW_HP_SHARE, U.TANKLESS_NONTANK_MIN, U.RESET_WAVE_MIN), (0.5, 2, 4))
+        self.assertEqual((U.PULL_LOW_HP_SHARE, U.TANKLESS_NONTANK_MIN, U.RESET_WAVE_MIN), (0.5, 3, 4))
         self.assertIn('"code": "PULL_LOW_HP"', self.src)
         self.assertIn('"code": "TANKLESS_ADDS"', self.src)
         self.assertIn('extra.append("리셋전 " + " · ".join(reset_signals))', self.src)

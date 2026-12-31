@@ -88,7 +88,9 @@ _BOSS_MODULES = {3429: "coiled_wipe_cause_v1", 3492: "ulatek_conclusion_v1",
                  3420: "boss_guides_v1", 3421: "boss_guides_v1", 3445: "boss_guides_v1",
                  3455: "boss_guides_v1", 3470: "boss_guides_v1", 3497: "boss_guides_v1",
                  # V4.8: 키식스 (키식스 해방) · boss_guides V1.5
-                 3513: "boss_guides_v1"}
+                 3513: "boss_guides_v1",
+                 # 1.7.0: 님리사 웨이브콜러
+                 3379: "boss_guides_v1"}
 
 
 def _px(app, v):

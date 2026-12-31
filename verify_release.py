@@ -562,4 +562,8 @@ _b170 = (ROOT/'live/boss_guides_v1.py').read_text(encoding='utf-8')
 assert 'def reset_lines(' in _b170 and 'FALSE_PULL_SEC = 20.0' in _b170 and 'def our_best(' in _b170 and 'OUR_KILLS_RECENT = {' in _b170, '1.7.0: boss reset causes'
 assert '"ownerRef"' not in _b170 and 'def owner_ref_line' not in _b170, '1.7.0: rogue owner reference stays GOLD-only'
 assert (ROOT/'qa/test_public_1_7_0_boss_reset_kills.py').is_file() and (ROOT/'README_1_7_0.md').is_file()
+assert '    3379: {' in _b170 and 'def scan_bubble(' in _b170 and '3379: "boss_guides_v1"' in (ROOT/'live/v43_layout.py').read_text(encoding='utf-8'), '1.7.0: nymrissa'
+assert 'def self_reset_root(' in (ROOT/'live/coiled_wipe_cause_v1.py').read_text(encoding='utf-8'), '1.7.0: coiled self reset'
+assert 'def wave_origin(' in (ROOT/'live/ulatek_conclusion_v1.py').read_text(encoding='utf-8'), '1.7.0: ulatek wave origin'
+assert (ROOT/'qa/test_public_1_7_0_nymrissa_selfreset_wave.py').is_file()
 print('1.7.0 GATE PASS - false pulls, reset causes, best kill times')

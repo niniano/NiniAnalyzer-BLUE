@@ -6,7 +6,7 @@
 from __future__ import annotations
 
 VERSION = "V5.2.8-REVIEW"
-FIVE_LINE_BOSSES = {3429, 3492, 3420, 3421, 3445, 3455, 3470, 3497, 3513}
+FIVE_LINE_BOSSES = {3429, 3492, 3420, 3421, 3445, 3455, 3470, 3497, 3513, 3379}
 
 
 def no_judgment_text(row: dict | None) -> str:
